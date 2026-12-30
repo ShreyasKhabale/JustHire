@@ -456,50 +456,7 @@ The pilot should measure task completion, offline recovery, reviewer workload, l
 
 ---
 
-## 8. Round 2 submission checklist
-
-Use this checklist to track implementation and demo readiness. Keep an item unchecked until it has been tested and the evidence is available.
-
-### Brand and presentation
-
-- [ ] Brand name updated to **JustHire** across UI, README and slides.
-- [ ] Demo visibly states **Simulated Shortlist (Synthetic Data)**.
-- [ ] Demo uses only synthetic candidate records and no real PII.
-- [ ] 3–5 minute demo video recorded.
-
-### Candidate experience and offline support
-
-- [ ] Offline draft autosave tested using browser DevTools Offline mode.
-- [ ] Reconnect sync verified after a network interruption.
-- [ ] English ↔ Hindi/Marathi language toggle works.
-- [ ] Candidate can complete the supported task flow on a mobile-sized viewport.
-- [ ] Timer pause/recovery behaviour is verified.
-- [ ] Sync payload and per-view size targets measured.
-
-### Assessment integrity and human review
-
-- [ ] Task-specific validation and rubric scoring tested.
-- [ ] Checkpoint telemetry and paste-burst signal tested.
-- [ ] Paste-burst signal can lead to a viva probe and then an HITL queue entry.
-- [ ] Viva questions are grounded in the candidate's own work.
-- [ ] AI-text score alone cannot auto-ban a candidate.
-- [ ] Reviewer can Approve, Re-Verify or Reject with a mandatory reason.
-- [ ] Reviewer actions appear in the audit history.
-
-### Employer experience, privacy and proof
-
-- [ ] Blind vs. resume split-screen demonstrates the synthetic Tier-3 candidate at #1 and elite-campus candidate at #3.
-- [ ] Candidate identity remains hidden before shortlist lock.
-- [ ] Post-shortlist PII reveal works only for an authorized employer role.
-- [ ] PII reveal writes an audit entry.
-- [ ] Bias audit views display synthetic-data disclaimers.
-- [ ] Rings PoW JSON-LD manifest exports for the top blind candidate.
-- [ ] Hash verification viewer detects a deliberately modified manifest.
-- [ ] ATS/CSV export behaviour is documented or demonstrated where implemented.
-
----
-
-## 9. Privacy, security and responsible assessment principles
+## 8. Privacy, security and responsible assessment principles
 
 JustHire's demo policy is **100% synthetic data and zero real PII**. Seed data must use fictional names or anonymous identifiers, fictional institutions and fabricated assessment histories. Do not import real resumes, phone numbers, email addresses, student IDs or candidate records into the competition demo.
 
@@ -520,7 +477,7 @@ These are design requirements. Do not describe the platform as secure, tamper-pr
 
 ---
 
-## 10. Current project status and contribution guidance
+## 9. Current project status and contribution guidance
 
 This repository README documents the intended competition solution and its target architecture. It does not assert that every listed module, API, integration or security control has been implemented.
 
