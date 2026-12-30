@@ -33,3 +33,20 @@ Open http://127.0.0.1:8000/docs
 Candidate identity is encrypted at rest and is only exposed after shortlist lock.
 
 For production, set `PII_KEY_B64` to a random 32-byte base64 key and persist the Ed25519 signing key in a secure secret store.
+
+
+## Round 2 judge demo
+
+The deterministic synthetic scenario is available under `/demo/*`.
+
+Start the API with `uvicorn app.main:app --reload`, then call `POST /demo/seed`, `GET /demo/shortlist`, `GET /demo/reviewer`, `POST /demo/lock`, `POST /demo/reveal/CAND-A19F`, and `GET /demo/pow/CAND-A19F`.
+
+Expected blind order:
+1. `CAND-A19F` — 92% — CLEAN — resume rank 3
+2. `CAND-D04E` — 81% — CLEAN — resume rank 4
+3. `CAND-B42C` — 54% — CLEAN — resume rank 1
+4. `CAND-C87D` — HITL_FLAG — resume rank 2
+
+The employer response deliberately returns `resume_rank: null`; résumé ranking is retained server-side for the demo comparison and is not exposed before shortlist lock.
+
+All four identities are synthetic. Identity reveal is blocked until the blind shortlist is locked.
