@@ -2,7 +2,7 @@
 
 > **Proof Over Pedigree — Just Hire on Skill.**
 
-JustHire (formerly **KaushalProof**) is a proposed mobile-first, blind, skills-based hiring platform for India's overlooked graduates. It is designed around practical job tasks, privacy-preserving candidate identities, verifiable work-process evidence, short vernacular micro-vivas and human review.
+JustHire  is a proposed mobile-first, blind, skills-based hiring platform for India's overlooked graduates. It is designed around practical job tasks, privacy-preserving candidate identities, verifiable work-process evidence, short vernacular micro-vivas and human review.
 
 The central idea: **employers should shortlist candidates on demonstrated skill and evidence of their work, not on college pedigree.**
 
@@ -12,7 +12,7 @@ The central idea: **employers should shortlist candidates on demonstrated skill 
 
 | Item | Details |
 | --- | --- |
-| Project | **JustHire** (formerly KaushalProof) |
+| Project | **JustHire**  |
 | Tagline | **Proof Over Pedigree — Just Hire on Skill** |
 | Team | **Gearshift Guardians** — 4 members |
 | Institution | MIT Academy of Engineering, Pune |
@@ -415,7 +415,6 @@ Use this checklist to track implementation and demo readiness. Keep an item unch
 ### Brand and presentation
 
 - [ ] Brand name updated to **JustHire** across UI, README and slides.
-- [ ] Former name KaushalProof removed from current public-facing product branding where appropriate.
 - [ ] Demo visibly states **Simulated Shortlist (Synthetic Data)**.
 - [ ] Demo uses only synthetic candidate records and no real PII.
 - [ ] 3–5 minute demo video recorded.
