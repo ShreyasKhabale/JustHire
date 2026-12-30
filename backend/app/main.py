@@ -458,3 +458,8 @@ def verify_pow(document: dict):
         return {"valid": True}
     except Exception:
         return {"valid": False}
+
+
+# Deterministic Round 2 demo routes are isolated from live candidate routes.
+from app.demo_routes import router as demo_router
+app.include_router(demo_router)
