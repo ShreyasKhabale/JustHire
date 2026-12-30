@@ -26,6 +26,54 @@ The central idea: **employers should shortlist candidates on demonstrated skill 
 
 > **Scope and implementation note:** This README is the project master specification and proposed architecture. A feature described here is not automatically a completed or production-ready feature. Implementation, integration, testing and deployment status must be demonstrated separately. All named candidates and hiring outcomes in the demo are fictional synthetic records.
 
+
+# 👥 Team Ownership & Contribution Guide
+
+All four members work in the same monorepo. This section is the shared ownership map for development.
+
+| Member | Primary ownership | Main deliverables | Main folders |
+| --- | --- | --- | --- |
+| **Member 1 — Candidate Mobile PWA** | Candidate experience | Mobile task runner, IndexedDB offline autosave, pause-safe timer, EN/HI/MR toggle, audio prompts, telemetry UI and micro-viva UI | `frontend/src/pages/candidate/` |
+| **Member 2 — Employer & Audit Hub** | Employer/reviewer experience | Blind shortlist, resume-vs-blind comparator, PII reveal UI, HITL reviewer console, bias charts and Task Studio | `frontend/src/pages/employer/` |
+| **Member 3 — Backend, Security & PoW** | Core services and trust layer | FastAPI APIs, encrypted PII vault, anonymous sessions, scoring, audit logs, Rings PoW JSON-LD export/verification | `backend/app/` |
+| **Member 4 — AI Anti-Cheat, Indic & Demo Lead** | Verification and demonstration | Paste-burst analysis, viva engine, Bhashini/Whisper integration, synthetic seed data and demo flow/video | `backend/app/ai_anti_cheat/`, `data/` |
+
+### Shared rules
+
+1. Use **synthetic data only** for the competition demo; never commit real PII or secrets.
+2. Coordinate API/schema changes before changing shared contracts.
+3. Add or update tests when changing shared behaviour.
+4. Keep README checklist items unchecked until they are actually tested.
+5. Label simulated data and outcomes clearly in the UI.
+6. Open a PR for substantial work and describe what was changed and tested.
+
+### Suggested branch naming
+
+```text
+frontend/member1-<feature>
+frontend/member2-<feature>
+backend/Shreyas-<feature>
+member4/<feature>
+```
+
+Do not commit substantial feature work directly to `main`.
+
+### Backend quick test
+
+```bash
+cd backend
+pip install -r requirements.txt
+pytest -q
+```
+
+### Team handoffs
+
+- **Member 1 → Member 3:** Candidate API contract, submission payloads and sync behaviour.
+- **Member 2 → Member 3:** Shortlist, lock, reveal, reviewer and PoW API requirements.
+- **Member 3 → Members 1/2:** Backend endpoints, response schemas and reveal constraints.
+- **Member 4 → Member 3:** Anti-cheat signals, viva outputs and review-state requirements.
+- **All members → Member 4:** Demo readiness, synthetic data changes and final presentation evidence.
+
 ---
 
 ## 1. Problem statement and evidence
