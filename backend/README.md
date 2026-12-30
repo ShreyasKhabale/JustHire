@@ -1,4 +1,4 @@
-# JustHire Backend — Member 3
+# JustHire Backend — Shreyas
 
 FastAPI + SQLite backend for the Round 2 prototype.
 
