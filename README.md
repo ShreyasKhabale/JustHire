@@ -33,10 +33,10 @@ All four members work in the same monorepo. This section is the shared ownership
 
 | Member | Primary ownership | Main deliverables | Main folders |
 | --- | --- | --- | --- |
-| **Member 1 — Candidate Mobile PWA** | Candidate experience | Mobile task runner, IndexedDB offline autosave, pause-safe timer, EN/HI/MR toggle, audio prompts, telemetry UI and micro-viva UI | `frontend/src/pages/candidate/` |
-| **Member 2 — Employer & Audit Hub** | Employer/reviewer experience | Blind shortlist, resume-vs-blind comparator, PII reveal UI, HITL reviewer console, bias charts and Task Studio | `frontend/src/pages/employer/` |
-| **Member 3 — Backend, Security & PoW** | Core services and trust layer | FastAPI APIs, encrypted PII vault, anonymous sessions, scoring, audit logs, Rings PoW JSON-LD export/verification | `backend/app/` |
-| **Member 4 — AI Anti-Cheat, Indic & Demo Lead** | Verification and demonstration | Paste-burst analysis, viva engine, Bhashini/Whisper integration, synthetic seed data and demo flow/video | `backend/app/ai_anti_cheat/`, `data/` |
+| **Bhagyashree — Candidate Mobile PWA** | Candidate experience | Mobile task runner, IndexedDB offline autosave, pause-safe timer, EN/HI/MR toggle, audio prompts, telemetry UI and micro-viva UI | `frontend/src/pages/candidate/` |
+| **Suyog — Employer & Audit Hub** | Employer/reviewer experience | Blind shortlist, resume-vs-blind comparator, PII reveal UI, HITL reviewer console, bias charts and Task Studio | `frontend/src/pages/employer/` |
+| **Shreyas — Backend, Security & PoW** | Core services and trust layer | FastAPI APIs, encrypted PII vault, anonymous sessions, scoring, audit logs, Rings PoW JSON-LD export/verification | `backend/app/` |
+| **Rima — AI Anti-Cheat, Indic & Demo Lead** | Verification and demonstration | Paste-burst analysis, viva engine, Bhashini/Whisper integration, synthetic seed data and demo flow/video | `backend/app/ai_anti_cheat/`, `data/` |
 
 ### Shared rules
 
