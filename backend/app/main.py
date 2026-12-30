@@ -1,0 +1,460 @@
+import base64
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import time
+from datetime import datetime, timezone
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+DB_PATH = os.getenv("JUSTHIRE_DB", "justhire.db")
+PII_KEY = os.getenv("PII_KEY_B64")
+if PII_KEY:
+    pii_key = base64.urlsafe_b64decode(PII_KEY)
+else:
+    pii_key = hashlib.sha256(b"justhire-demo-development-key").digest()
+
+if len(pii_key) != 32:
+    raise RuntimeError("PII_KEY_B64 must decode to exactly 32 bytes")
+
+AES = AESGCM(pii_key)
+SIGNING_KEY = Ed25519PrivateKey.generate()
+VERIFY_KEY = SIGNING_KEY.public_key()
+
+app = FastAPI(title="JustHire Backend", version="0.1.0")
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = db()
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS pii_vault (
+            anon_token TEXT PRIMARY KEY,
+            ciphertext BLOB NOT NULL,
+            nonce BLOB NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS candidates (
+            anon_token TEXT PRIMARY KEY,
+            session_secret_hash TEXT NOT NULL,
+            started_at REAL NOT NULL,
+            deadline REAL NOT NULL,
+            resume_rank INTEGER NOT NULL,
+            state TEXT NOT NULL DEFAULT 'IN_PROGRESS'
+        );
+
+        CREATE TABLE IF NOT EXISTS submissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anon_token TEXT NOT NULL,
+            answer TEXT NOT NULL,
+            score INTEGER NOT NULL,
+            paste_flag INTEGER NOT NULL,
+            submitted_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS checkpoints (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anon_token TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            content_hash TEXT NOT NULL,
+            previous_hash TEXT,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS viva_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anon_token TEXT NOT NULL,
+            question TEXT NOT NULL,
+            answer TEXT,
+            verdict TEXT,
+            started_at REAL NOT NULL,
+            ended_at REAL
+        );
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anon_token TEXT,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            metadata TEXT,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS shortlist (
+            anon_token TEXT PRIMARY KEY,
+            blind_score INTEGER NOT NULL,
+            locked INTEGER NOT NULL DEFAULT 0,
+            reviewer_decision TEXT
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+init_db()
+
+
+class StartRequest(BaseModel):
+    name: str
+    college: str
+    email: str
+
+
+class CheckpointRequest(BaseModel):
+    seq: int = Field(ge=1)
+    content: str
+
+
+class SubmitRequest(BaseModel):
+    answer: str
+
+
+class VivaRequest(BaseModel):
+    answer: str
+
+
+class DecisionRequest(BaseModel):
+    decision: str
+
+
+class RevealRequest(BaseModel):
+    anon_token: str
+
+
+def audit(anon_token: str | None, actor: str, action: str, metadata=None):
+    conn = db()
+    conn.execute(
+        "INSERT INTO audit_logs(anon_token,actor,action,metadata,created_at) VALUES(?,?,?,?,?)",
+        (anon_token, actor, action, json.dumps(metadata or {}), now()),
+    )
+    conn.commit()
+    conn.close()
+
+
+def auth_session(
+    x_anon_token: str = Header(...),
+    x_session_secret: str = Header(...),
+):
+    conn = db()
+    row = conn.execute(
+        "SELECT * FROM candidates WHERE anon_token=?", (x_anon_token,)
+    ).fetchone()
+    conn.close()
+
+    if not row:
+        raise HTTPException(401, "Unknown anonymous token")
+
+    supplied = hashlib.sha256(x_session_secret.encode()).hexdigest()
+    if not secrets.compare_digest(supplied, row["session_secret_hash"]):
+        raise HTTPException(401, "Invalid session secret")
+
+    if time.time() > row["deadline"]:
+        raise HTTPException(403, "Assessment deadline expired")
+
+    return row
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/candidate/start")
+def candidate_start(payload: StartRequest):
+    anon = "CAND-" + secrets.token_hex(2).upper()
+    secret = secrets.token_urlsafe(24)
+    started = time.time()
+    deadline = started + 45 * 60
+
+    pii = json.dumps(
+        {"name": payload.name, "college": payload.college, "email": payload.email}
+    ).encode()
+    nonce = secrets.token_bytes(12)
+    ciphertext = AES.encrypt(nonce, pii, None)
+
+    conn = db()
+    conn.execute(
+        "INSERT INTO pii_vault VALUES(?,?,?)", (anon, ciphertext, nonce)
+    )
+    conn.execute(
+        "INSERT INTO candidates VALUES(?,?,?,?,?,?)",
+        (
+            anon,
+            hashlib.sha256(secret.encode()).hexdigest(),
+            started,
+            deadline,
+            99,
+            "IN_PROGRESS",
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    audit(anon, "candidate", "SESSION_STARTED")
+    return {
+        "anon_token": anon,
+        "session_secret": secret,
+        "deadline_epoch": deadline,
+    }
+
+
+@app.post("/candidate/checkpoint")
+def checkpoint(payload: CheckpointRequest, session=Depends(auth_session)):
+    conn = db()
+    previous = conn.execute(
+        "SELECT content_hash FROM checkpoints WHERE anon_token=? ORDER BY seq DESC LIMIT 1",
+        (session["anon_token"],),
+    ).fetchone()
+    previous_hash = previous["content_hash"] if previous else ""
+    content_hash = hashlib.sha256(
+        f"{previous_hash}:{payload.seq}:{payload.content}".encode()
+    ).hexdigest()
+
+    conn.execute(
+        "INSERT INTO checkpoints(anon_token,seq,content_hash,previous_hash,created_at) VALUES(?,?,?,?,?)",
+        (session["anon_token"], payload.seq, content_hash, previous_hash, now()),
+    )
+    conn.commit()
+    conn.close()
+
+    return {"seq": payload.seq, "hash": content_hash}
+
+
+def score_answer(answer: str) -> int:
+    text = answer.lower()
+    checks = [
+        any(x in text for x in ["input", "output", "parse"]),
+        any(x in text for x in ["edge", "empty", "null", "invalid"]),
+        any(x in text for x in ["complexity", "o(n)", "performance"]),
+        any(x in text for x in ["test", "assert", "case"]),
+        any(x in text for x in ["explain", "reason", "because"]),
+    ]
+    return sum(20 for x in checks if x)
+
+
+@app.post("/candidate/submit")
+def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
+    paste_flag = len(payload.answer) > 200
+    score = score_answer(payload.answer)
+
+    conn = db()
+    conn.execute(
+        "INSERT INTO submissions(anon_token,answer,score,paste_flag,submitted_at) VALUES(?,?,?,?,?)",
+        (session["anon_token"], payload.answer, score, int(paste_flag), now()),
+    )
+    conn.execute(
+        "UPDATE candidates SET state='SUBMITTED' WHERE anon_token=?",
+        (session["anon_token"],),
+    )
+    conn.commit()
+    conn.close()
+
+    audit(
+        session["anon_token"],
+        "candidate",
+        "SUBMITTED",
+        {"score": score, "paste_flag": paste_flag},
+    )
+    return {
+        "anon_token": session["anon_token"],
+        "score": score,
+        "paste_flag": paste_flag,
+    }
+
+
+@app.post("/candidate/viva")
+def candidate_viva(payload: VivaRequest, session=Depends(auth_session)):
+    conn = db()
+    active = conn.execute(
+        "SELECT * FROM viva_sessions WHERE anon_token=? AND ended_at IS NULL ORDER BY id DESC LIMIT 1",
+        (session["anon_token"],),
+    ).fetchone()
+
+    if not active:
+        question = "Explain your solution and one edge case you handled."
+        conn.execute(
+            "INSERT INTO viva_sessions(anon_token,question,started_at) VALUES(?,?,?)",
+            (session["anon_token"], question, time.time()),
+        )
+        conn.commit()
+        conn.close()
+        return {"question": question, "seconds": 90}
+
+    verdict = "CLEAN" if len(payload.answer.strip()) >= 20 else "FLAGGED"
+    conn.execute(
+        "UPDATE viva_sessions SET answer=?,verdict=?,ended_at=? WHERE id=?",
+        (payload.answer, verdict, time.time(), active["id"]),
+    )
+    conn.execute(
+        "UPDATE candidates SET state=? WHERE anon_token=?",
+        ("VIVA_CLEAN" if verdict == "CLEAN" else "VIVA_FLAGGED", session["anon_token"]),
+    )
+    conn.commit()
+    conn.close()
+
+    audit(session["anon_token"], "candidate", "VIVA_COMPLETED", {"verdict": verdict})
+    return {"verdict": verdict}
+
+
+@app.get("/employer/shortlist")
+def employer_shortlist():
+    conn = db()
+    rows = conn.execute(
+        """
+        SELECT c.anon_token, s.score AS blind_score, s.paste_flag
+        FROM candidates c
+        JOIN submissions s ON s.anon_token=c.anon_token
+        WHERE c.state='VIVA_CLEAN'
+        ORDER BY s.score DESC, s.id ASC
+        """
+    ).fetchall()
+
+    for row in rows:
+        conn.execute(
+            "INSERT OR REPLACE INTO shortlist(anon_token,blind_score,locked) VALUES(?,?,COALESCE((SELECT locked FROM shortlist WHERE anon_token=?),0))",
+            (row["anon_token"], row["blind_score"], row["anon_token"]),
+        )
+    conn.commit()
+    conn.close()
+
+    return {
+        "locked": False,
+        "candidates": [
+            {
+                "anon_token": r["anon_token"],
+                "blind_score": r["blind_score"],
+                "paste_flag": bool(r["paste_flag"]),
+            }
+            for r in rows
+        ],
+    }
+
+
+@app.post("/employer/lock")
+def employer_lock():
+    conn = db()
+    conn.execute("UPDATE shortlist SET locked=1")
+    conn.commit()
+    conn.close()
+    audit(None, "employer", "SHORTLIST_LOCKED")
+    return {"locked": True}
+
+
+@app.get("/reviewer/queue")
+def reviewer_queue():
+    conn = db()
+    rows = conn.execute(
+        """
+        SELECT c.anon_token, s.score, s.paste_flag, c.state
+        FROM candidates c
+        JOIN submissions s ON s.anon_token=c.anon_token
+        WHERE c.state='VIVA_FLAGGED' OR s.paste_flag=1
+        """
+    ).fetchall()
+    conn.close()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.post("/reviewer/decision")
+def reviewer_decision(payload: DecisionRequest):
+    if payload.decision not in {"APPROVE", "REVERIFY", "REJECT"}:
+        raise HTTPException(400, "Invalid decision")
+    return {"accepted": True, "decision": payload.decision}
+
+
+def decrypt_pii(anon_token: str):
+    conn = db()
+    row = conn.execute(
+        "SELECT ciphertext,nonce FROM pii_vault WHERE anon_token=?", (anon_token,)
+    ).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Candidate not found")
+    return json.loads(AES.decrypt(row["nonce"], row["ciphertext"], None))
+
+
+@app.post("/employer/reveal")
+def employer_reveal(payload: RevealRequest):
+    conn = db()
+    locked = conn.execute(
+        "SELECT locked FROM shortlist WHERE anon_token=?", (payload.anon_token,)
+    ).fetchone()
+    conn.close()
+
+    if not locked or not locked["locked"]:
+        raise HTTPException(403, "Identity can only be revealed after shortlist lock")
+
+    pii = decrypt_pii(payload.anon_token)
+    audit(payload.anon_token, "employer", "IDENTITY_REVEALED")
+    return {"anon_token": payload.anon_token, **pii}
+
+
+@app.get("/pow/{anon_token}")
+def proof_of_work(anon_token: str):
+    conn = db()
+    row = conn.execute(
+        """
+        SELECT c.anon_token,c.state,c.resume_rank,s.score,s.paste_flag,
+               v.verdict
+        FROM candidates c
+        JOIN submissions s ON s.anon_token=c.anon_token
+        LEFT JOIN viva_sessions v ON v.anon_token=c.anon_token
+        WHERE c.anon_token=?
+        ORDER BY v.id DESC LIMIT 1
+        """,
+        (anon_token,),
+    ).fetchone()
+    conn.close()
+
+    if not row:
+        raise HTTPException(404, "Candidate not found")
+
+    payload = {
+        "anon_token": row["anon_token"],
+        "score": row["score"],
+        "paste_flag": bool(row["paste_flag"]),
+        "viva_verdict": row["verdict"],
+        "state": row["state"],
+        "issued_at": now(),
+    }
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    signature = SIGNING_KEY.sign(body)
+
+    return {
+        "payload": payload,
+        "signature": base64.urlsafe_b64encode(signature).decode(),
+        "public_key": base64.urlsafe_b64encode(
+            VERIFY_KEY.public_bytes_raw()
+        ).decode(),
+    }
+
+
+@app.post("/pow/verify")
+def verify_pow(document: dict):
+    try:
+        payload = document["payload"]
+        signature = base64.urlsafe_b64decode(document["signature"])
+        public_key = base64.urlsafe_b64decode(document["public_key"])
+        Ed25519PublicKey.from_public_bytes(public_key).verify(
+            signature,
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(),
+        )
+        return {"valid": True}
+    except Exception:
+        return {"valid": False}
