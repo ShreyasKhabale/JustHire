@@ -98,6 +98,18 @@ class VivaDiffTests(unittest.TestCase):
         self.assertEqual(result["method"], "template")
 
 
+    def test_invalid_viva_payload_is_flagged_instead_of_crashing(self):
+        result = score_viva(
+            None,
+            None,
+            "id,score\\n1,10\\n",
+            "id,score\\n1,11\\n",
+            seconds_taken=10,
+        )
+        self.assertEqual(result["status"], "FLAGGED")
+        self.assertEqual(result["method"], "rule")
+
+
 if __name__ == "__main__":
     unittest.main()
 
