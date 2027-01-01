@@ -119,6 +119,7 @@ export function sanitizeDraft(value) {
     running: Boolean(value.running && value.deadlineAt),
     startedAt: typeof value.startedAt === "string" ? value.startedAt : null,
     anonToken,
+    sessionSecret: typeof value.sessionSecret === "string" ? value.sessionSecret : null,
     taskSubmitted: Boolean(value.taskSubmitted),
     submissionId: typeof value.submissionId === "string" ? value.submissionId : null,
     vivaQuestions: Array.isArray(value.vivaQuestions) ? value.vivaQuestions.filter(q => typeof q === "string").slice(0, 3) : [],
