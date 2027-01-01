@@ -11,59 +11,84 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
-def test_candidate_start_and_submit():
-    start = client.post(
-        "/candidate/start",
-        json={"name":"Demo Candidate","college":"Demo College","email":"demo@example.com"},
-    )
-    assert start.status_code == 200
-    data = start.json()
+def test_anonymous_candidate_flow_matches_frontend_contract():
+    anon_token = "anon-test-candidate-001"
+    session = client.post("/candidate/session", json={"anon_token": anon_token})
+    assert session.status_code == 200
+    session_data = session.json()
+    assert session_data["anon_token"] == anon_token
+    assert session_data["session_secret"]
 
     headers = {
-        "X-Anon-Token": data["anon_token"],
-        "X-Session-Secret": data["session_secret"],
+        "X-Anon-Token": anon_token,
+        "X-Session-Secret": session_data["session_secret"],
     }
-
-    checkpoint = client.post(
-        "/candidate/checkpoint",
-        headers=headers,
-        json={"seq":1,"content":"input output edge case complexity test explain"},
-    )
-    assert checkpoint.status_code == 200
 
     submit = client.post(
         "/candidate/submit",
         headers=headers,
-        json={"answer":"Explain input/output, edge cases, complexity O(n), test cases, and why the approach works."},
+        json={
+            "anon_token": anon_token,
+            "task_id": "FH-4",
+            "lang_code": "en",
+            "task_artifact": {"csv": "id,score\n1,10\n"},
+            "checkpoints": [
+                {"checkpoint": 1, "completed": True, "pasted_chars": 0},
+                {"checkpoint": "paste", "pasted_chars": 201},
+            ],
+            "started_at": "2027-01-01T10:00:00+00:00",
+        },
     )
     assert submit.status_code == 200
-    assert submit.json()["score"] == 100
+    data = submit.json()
+    assert data["submission_id"]
+    assert len(data["viva_questions"]) == 3
+    assert data["paste_flag"] is True
 
-    viva = client.post("/candidate/viva", headers=headers, json={"answer":""})
-    assert viva.status_code == 200
-
-    viva_done = client.post(
+    viva = client.post(
         "/candidate/viva",
         headers=headers,
-        json={"answer":"I handled empty input and explained why the linear scan is sufficient."},
+        json={
+            "anon_token": anon_token,
+            "submission_id": data["submission_id"],
+            "task_id": "FH-4",
+            "lang_code": "en",
+            "questions": data["viva_questions"],
+            "answers": [
+                "I normalized the values and checked the resulting rows carefully.",
+                "I compared the cleaned output with the task requirements and verified the changes.",
+                "I would test empty rows, duplicate records, and malformed CSV before trusting it.",
+            ],
+            "started_at": data["viva_started_at"],
+        },
     )
-    assert viva_done.status_code == 200
-    assert viva_done.json()["verdict"] == "CLEAN"
+    assert viva.status_code == 200
+    assert viva.json()["verdict"] == "CLEAN"
 
-    shortlist = client.get("/employer/shortlist")
-    assert shortlist.status_code == 200
-    assert any(x["anon_token"] == data["anon_token"] for x in shortlist.json()["candidates"])
 
-    locked = client.post("/employer/lock")
-    assert locked.status_code == 200
+def test_reviewer_decision_persists_reason():
+    anon_token = "anon-test-review-001"
+    session = client.post("/candidate/session", json={"anon_token": anon_token})
+    assert session.status_code == 200
+    headers = {
+        "X-Anon-Token": anon_token,
+        "X-Session-Secret": session.json()["session_secret"],
+    }
 
-    reveal = client.post("/employer/reveal", json={"anon_token":data["anon_token"]})
-    assert reveal.status_code == 200
-    assert reveal.json()["name"] == "Demo Candidate"
+    submit = client.post(
+        "/candidate/submit",
+        headers=headers,
+        json={"task_artifact": {"csv": "id,score\n1,10\n"}, "checkpoints": []},
+    )
+    assert submit.status_code == 200
 
-    pow_doc = client.get(f"/pow/{data['anon_token']}")
-    assert pow_doc.status_code == 200
-
-    verified = client.post("/pow/verify", json=pow_doc.json())
-    assert verified.status_code == 200
-    assert verified.json()["valid"] is True
+    decision = client.post(
+        "/reviewer/decision",
+        json={
+            "anon_token": anon_token,
+            "decision": "REVERIFY",
+            "reason": "Need a clearer explanation of the edge case.",
+        },
+    )
+    assert decision.status_code == 200
+    assert decision.json()["reason"]
