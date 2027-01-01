@@ -26,15 +26,29 @@ GRACE_SECONDS = 5
 
 PRIVATE_COLUMNS = frozenset({
     "name",
+    "candidate_name",
+    "full_name",
     "email",
+    "email_address",
     "phone",
+    "phone_number",
     "mobile",
+    "contact",
     "college",
     "university",
     "institution",
     "address",
+    "city",
+    "location",
+    "pincode",
+    "postal_code",
+    "zip",
     "resume",
-    "full_name",
+    "linkedin",
+    "github",
+    "profile_url",
+    "dob",
+    "date_of_birth",
 })
 
 
@@ -266,6 +280,9 @@ def score_viva(
             "reason": reason,
             "method": method,
         }
+
+    if not isinstance(questions, (list, tuple)) or not isinstance(answers, (list, tuple)):
+        return result(False, "Invalid viva question or answer payload", "rule")
 
     if started_at is not None:
         try:
