@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -12,7 +14,7 @@ def test_health():
 
 
 def test_anonymous_candidate_flow_matches_frontend_contract():
-    anon_token = "anon-test-candidate-001"
+    anon_token = f"anon-test-candidate-{uuid4().hex}"
     session = client.post("/candidate/session", json={"anon_token": anon_token})
     assert session.status_code == 200
     session_data = session.json()
@@ -67,7 +69,7 @@ def test_anonymous_candidate_flow_matches_frontend_contract():
 
 
 def test_reviewer_decision_persists_reason():
-    anon_token = "anon-test-review-001"
+    anon_token = f"anon-test-review-{uuid4().hex}"
     session = client.post("/candidate/session", json={"anon_token": anon_token})
     assert session.status_code == 200
     headers = {
