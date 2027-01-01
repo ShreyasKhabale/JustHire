@@ -135,7 +135,6 @@ export default function CandidateApp() {
   const [pasteEvents, setPasteEvents] = useState(draft.pasteEvents);
   const [secondsRemaining, setSecondsRemaining] = useState(draft.secondsRemaining);
   const [deadlineAt, setDeadlineAt] = useState(draft.deadlineAt);
-  const [running, setRunning] = useState(Boolean(draft.running && draft.deadlineAt));
   const [startedAt, setStartedAt] = useState(draft.startedAt);
   const [anonToken] = useState(() => getAnonymousToken(draft));
   const [sessionSecret, setSessionSecret] = useState(draft.sessionSecret);
@@ -155,6 +154,7 @@ export default function CandidateApp() {
   const preview = previewCsv(csv);
   const fallbackQuestions = [t.q1, t.q2, t.q3];
   const rows = preview.rows.length;
+  const running = Boolean(deadlineAt);
   const taskSeconds = running && deadlineAt ? secondsFromDeadline(deadlineAt, tick) : secondsRemaining;
   const vivaSeconds = vivaDeadlineAt ? secondsFromDeadline(vivaDeadlineAt, tick) : 0;
   const done = checks.filter(Boolean).length + (taskSubmitted ? 1 : 0) + (submitted ? 1 : 0);
@@ -165,22 +165,6 @@ export default function CandidateApp() {
     const id = window.setInterval(() => setTick(Date.now()), 250);
     return () => window.clearInterval(id);
   }, [running, vivaDeadlineAt]);
-
-  useEffect(() => {
-    if (running && deadlineAt && taskSeconds <= 0) {
-      setRunning(false);
-      setDeadlineAt(null);
-      setSecondsRemaining(0);
-      setNotice(t.time + ": 00:00");
-    }
-  }, [running, deadlineAt, taskSeconds, t.time]);
-
-  useEffect(() => {
-    if (vivaDeadlineAt && vivaSeconds <= 0 && !submitted) {
-      setVivaDeadlineAt(null);
-      setNotice(t.vivaTime + ": 00");
-    }
-  }, [vivaDeadlineAt, vivaSeconds, submitted, t.vivaTime]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -220,7 +204,6 @@ export default function CandidateApp() {
       const now = Date.now();
       setStartedAt(current => current || new Date(now).toISOString());
       setDeadlineAt(now + taskSeconds * 1000);
-      setRunning(true);
     } catch (requestError) {
       setError(requestError?.message || t.apiRequired);
     }
@@ -231,12 +214,10 @@ export default function CandidateApp() {
     const remaining = secondsFromDeadline(deadlineAt);
     setSecondsRemaining(remaining);
     setDeadlineAt(null);
-    setRunning(false);
   }
 
   function resetTimer() {
     if (taskSubmitted || submitted || sessionSecret) return;
-    setRunning(false);
     setDeadlineAt(null);
     setSecondsRemaining(TASK_SECONDS);
     setStartedAt(null);
@@ -281,7 +262,6 @@ export default function CandidateApp() {
       const now = Date.now();
       setSubmissionId(id);
       setTaskSubmitted(true);
-      setRunning(false);
       setDeadlineAt(null);
       setSecondsRemaining(taskSeconds);
       setVivaQuestions(nextQuestions);
