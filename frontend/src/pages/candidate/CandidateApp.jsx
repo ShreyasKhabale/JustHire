@@ -137,7 +137,7 @@ export default function CandidateApp() {
   const [deadlineAt, setDeadlineAt] = useState(draft.deadlineAt);
   const [running, setRunning] = useState(Boolean(draft.running && draft.deadlineAt));
   const [startedAt, setStartedAt] = useState(draft.startedAt);
-  const [anonToken, setAnonToken] = useState(() => getAnonymousToken(draft));
+  const [anonToken] = useState(() => getAnonymousToken(draft));
   const [sessionSecret, setSessionSecret] = useState(draft.sessionSecret);
   const [taskSubmitted, setTaskSubmitted] = useState(draft.taskSubmitted);
   const [submissionId, setSubmissionId] = useState(draft.submissionId);
