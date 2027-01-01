@@ -1,0 +1,29 @@
+name: AI anti-cheat checks
+
+on:
+  push:
+    paths:
+      - "backend/app/ai_anti_cheat/**"
+      - "backend/tests/test_ai_anti_cheat.py"
+  pull_request:
+    paths:
+      - "backend/app/ai_anti_cheat/**"
+      - "backend/tests/test_ai_anti_cheat.py"
+
+jobs:
+  anti-cheat:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test runner
+        run: python -m pip install pytest
+
+      - name: Run anti-cheat tests
+        run: python -m pytest -q backend/tests/test_ai_anti_cheat.py
