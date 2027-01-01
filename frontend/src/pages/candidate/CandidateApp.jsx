@@ -86,10 +86,16 @@ function getAnonymousToken(draft) {
   return token;
 }
 
-async function apiRequest(path, payload) {
+async function apiRequest(path, payload, sessionSecret = null, anonToken = null) {
+  const headers = { "Content-Type": "application/json" };
+  if (anonToken && sessionSecret) {
+    headers["X-Anon-Token"] = anonToken;
+    headers["X-Session-Secret"] = sessionSecret;
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(payload),
   });
 
@@ -132,6 +138,7 @@ export default function CandidateApp() {
   const [running, setRunning] = useState(Boolean(draft.running && draft.deadlineAt));
   const [startedAt, setStartedAt] = useState(draft.startedAt);
   const [anonToken, setAnonToken] = useState(() => getAnonymousToken(draft));
+  const [sessionSecret, setSessionSecret] = useState(draft.sessionSecret);
   const [taskSubmitted, setTaskSubmitted] = useState(draft.taskSubmitted);
   const [submissionId, setSubmissionId] = useState(draft.submissionId);
   const [vivaQuestions, setVivaQuestions] = useState(draft.vivaQuestions.length ? draft.vivaQuestions : []);
@@ -180,14 +187,14 @@ export default function CandidateApp() {
       saveDraft(STORAGE_KEY, {
         lang, csv, checks, answers, pasted, pasteEvents,
         secondsRemaining: running && deadlineAt ? secondsFromDeadline(deadlineAt) : secondsRemaining,
-        deadlineAt, running, startedAt, anonToken, taskSubmitted, submissionId,
+        deadlineAt, running, startedAt, anonToken, sessionSecret, taskSubmitted, submissionId,
         vivaQuestions, vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus,
       });
     }, 350);
     return () => window.clearTimeout(id);
   }, [
     lang, csv, checks, answers, pasted, pasteEvents, secondsRemaining, deadlineAt,
-    running, startedAt, anonToken, taskSubmitted, submissionId, vivaQuestions,
+    running, startedAt, anonToken, sessionSecret, taskSubmitted, submissionId, vivaQuestions,
     vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus,
   ]);
 
@@ -195,13 +202,28 @@ export default function CandidateApp() {
     setLang(current => current === "en" ? "hi" : current === "hi" ? "mr" : "en");
   }
 
-  function startTimer() {
-    if (taskSubmitted || submitted) return;
+  async function ensureSession() {
+    if (sessionSecret) return sessionSecret;
+    const data = await apiRequest("/candidate/session", { anon_token: anonToken });
+    if (!data?.session_secret) {
+      throw new Error("Assessment session could not be created.");
+    }
+    setSessionSecret(data.session_secret);
+    return data.session_secret;
+  }
+
+  async function startTimer() {
+    if (taskSubmitted || submitted || running) return;
     setError("");
-    const now = Date.now();
-    setStartedAt(current => current || new Date(now).toISOString());
-    setDeadlineAt(now + taskSeconds * 1000);
-    setRunning(true);
+    try {
+      await ensureSession();
+      const now = Date.now();
+      setStartedAt(current => current || new Date(now).toISOString());
+      setDeadlineAt(now + taskSeconds * 1000);
+      setRunning(true);
+    } catch (requestError) {
+      setError(requestError?.message || t.apiRequired);
+    }
   }
 
   function pauseTimer() {
@@ -213,7 +235,7 @@ export default function CandidateApp() {
   }
 
   function resetTimer() {
-    if (taskSubmitted || submitted) return;
+    if (taskSubmitted || submitted || sessionSecret) return;
     setRunning(false);
     setDeadlineAt(null);
     setSecondsRemaining(TASK_SECONDS);
@@ -251,7 +273,8 @@ export default function CandidateApp() {
       const payload = buildSubmissionPayload({
         anonToken, lang, csv, checks, pasteEvents, startedAt,
       });
-      const data = await apiRequest("/candidate/submit", payload);
+      const secret = await ensureSession();
+      const data = await apiRequest("/candidate/submit", payload, secret, anonToken);
       const questions = extractQuestions(data);
       const nextQuestions = questions.length === 3 ? questions : fallbackQuestions;
       const id = extractSubmissionId(data);
@@ -293,7 +316,7 @@ export default function CandidateApp() {
       const payload = buildVivaPayload({
         anonToken, submissionId, lang, questions: vivaQuestions, answers, startedAt: vivaStartedAt,
       });
-      const data = await apiRequest("/candidate/viva", payload);
+      const data = await apiRequest("/candidate/viva", payload, sessionSecret, anonToken);
       setSubmissionStatus(data?.status || data?.verification_status || "CLEAN");
       setSubmitted(true);
       setVivaDeadlineAt(null);
@@ -358,7 +381,7 @@ export default function CandidateApp() {
           {!taskSubmitted && (
             <div className="jh-timer-actions">
               <button onClick={() => running ? pauseTimer() : startTimer()} disabled={submitted || submitting}>{running ? t.pause : t.start}</button>
-              <button onClick={resetTimer} disabled={submitted || taskSubmitted}>{t.reset}</button>
+              <button onClick={resetTimer} disabled={submitted || taskSubmitted || Boolean(sessionSecret)}>{t.reset}</button>
             </div>
           )}
         </div>
@@ -442,7 +465,7 @@ export default function CandidateApp() {
           {notice || (taskSubmitted ? t.startViva : (lang === "en" ? "Your work stays in this browser until submitted." : lang === "hi" ? "सबमिट होने तक आपका काम इसी ब्राउज़र में रहेगा।" : "सबमिट होईपर्यंत तुमचे काम या ब्राउझरमध्ये राहील."))}
         </div>
         <div className="jh-submit-actions">
-          <button className="jh-secondary" onClick={() => { setError(""); setNotice(t.saved); saveDraft(STORAGE_KEY, { lang, csv, checks, answers, pasted, pasteEvents, secondsRemaining: taskSeconds, deadlineAt, running, startedAt, anonToken, taskSubmitted, submissionId, vivaQuestions, vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus }); }} disabled={submitting}>{t.save}</button>
+          <button className="jh-secondary" onClick={() => { setError(""); setNotice(t.saved); saveDraft(STORAGE_KEY, { lang, csv, checks, answers, pasted, pasteEvents, secondsRemaining: taskSeconds, deadlineAt, running, startedAt, anonToken, sessionSecret, taskSubmitted, submissionId, vivaQuestions, vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus }); }} disabled={submitting}>{t.save}</button>
           <button className="jh-primary" onClick={taskSubmitted ? submitViva : submitTask} disabled={submitting || (taskSubmitted && vivaSeconds <= 0)}>
             {submitting ? "…" : taskSubmitted ? t.submitViva : t.submitTask} <span>→</span>
           </button>
