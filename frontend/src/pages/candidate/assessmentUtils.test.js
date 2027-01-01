@@ -33,7 +33,8 @@ test("sanitizeDraft rejects malformed local state", () => {
   assert.equal(draft.lang, "en");
   assert.deepEqual(draft.checks, [false, false, false]);
   assert.deepEqual(draft.answers, ["", "", ""]);
-  assert.equal(draft.pasteEvents[0].pasted_chars, 20);
+  assert.equal(draft.pasteEvents[0].pasted_chars, 0);
+  assert.equal(draft.pasteEvents[1].pasted_chars, 20);
   assert.equal(draft.secondsRemaining, TASK_SECONDS);
 });
 
