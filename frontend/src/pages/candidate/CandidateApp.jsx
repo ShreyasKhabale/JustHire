@@ -100,7 +100,7 @@ async function apiRequest(path, payload, sessionSecret = null, anonToken = null)
   });
 
   const text = await response.text();
-  let data = {};
+  let data;
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
@@ -148,7 +148,7 @@ export default function CandidateApp() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [tick, setTick] = useState(Date.now());
+  const [tick, setTick] = useState(() => Date.now());
 
   const t = copy[lang];
   const preview = previewCsv(csv);
