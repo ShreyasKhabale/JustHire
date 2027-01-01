@@ -134,7 +134,7 @@ export default function CandidateApp() {
   const [anonToken, setAnonToken] = useState(() => getAnonymousToken(draft));
   const [taskSubmitted, setTaskSubmitted] = useState(draft.taskSubmitted);
   const [submissionId, setSubmissionId] = useState(draft.submissionId);
-  const [vivaQuestions, setVivaQuestions] = useState(draft.vivaQuestions.length ? draft.vivaQuestions : [copy.en.q1, copy.en.q2, copy.en.q3]);
+  const [vivaQuestions, setVivaQuestions] = useState(draft.vivaQuestions.length ? draft.vivaQuestions : []);
   const [vivaStartedAt, setVivaStartedAt] = useState(draft.vivaStartedAt);
   const [vivaDeadlineAt, setVivaDeadlineAt] = useState(draft.vivaDeadlineAt);
   const [submitted, setSubmitted] = useState(draft.submitted);
@@ -146,6 +146,7 @@ export default function CandidateApp() {
 
   const t = copy[lang];
   const preview = previewCsv(csv);
+  const fallbackQuestions = [t.q1, t.q2, t.q3];
   const rows = preview.rows.length;
   const taskSeconds = running && deadlineAt ? secondsFromDeadline(deadlineAt, tick) : secondsRemaining;
   const vivaSeconds = vivaDeadlineAt ? secondsFromDeadline(vivaDeadlineAt, tick) : 0;
@@ -178,7 +179,7 @@ export default function CandidateApp() {
     const id = window.setTimeout(() => {
       saveDraft(STORAGE_KEY, {
         lang, csv, checks, answers, pasted, pasteEvents,
-        secondsRemaining: running && deadlineAt ? taskSeconds : secondsRemaining,
+        secondsRemaining: running && deadlineAt ? secondsFromDeadline(deadlineAt) : secondsRemaining,
         deadlineAt, running, startedAt, anonToken, taskSubmitted, submissionId,
         vivaQuestions, vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus,
       });
@@ -187,7 +188,7 @@ export default function CandidateApp() {
   }, [
     lang, csv, checks, answers, pasted, pasteEvents, secondsRemaining, deadlineAt,
     running, startedAt, anonToken, taskSubmitted, submissionId, vivaQuestions,
-    vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus, taskSeconds,
+    vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus,
   ]);
 
   function toggleLanguage() {
@@ -252,7 +253,7 @@ export default function CandidateApp() {
       });
       const data = await apiRequest("/candidate/submit", payload);
       const questions = extractQuestions(data);
-      const nextQuestions = questions.length === 3 ? questions : [copy.en.q1, copy.en.q2, copy.en.q3];
+      const nextQuestions = questions.length === 3 ? questions : fallbackQuestions;
       const id = extractSubmissionId(data);
       const now = Date.now();
       setSubmissionId(id);
@@ -274,7 +275,7 @@ export default function CandidateApp() {
 
   async function submitViva() {
     setError("");
-    if (!vivaStartedAt || !vivaQuestions.length) {
+    if (!submissionId || !vivaStartedAt || !vivaQuestions.length) {
       setError(t.apiRequired);
       return;
     }
