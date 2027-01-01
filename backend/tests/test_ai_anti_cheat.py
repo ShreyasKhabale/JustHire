@@ -6,6 +6,8 @@ from backend.app.ai_anti_cheat.viva import changed_rows, score_viva
 
 
 class PasteFlagTests(unittest.TestCase):
+    """Regression tests for anti-cheat telemetry and viva verification."""
+
     def test_boundary_and_invalid_telemetry(self):
         self.assertFalse(check_paste([{"pasted_chars": 200}])["flagged"])
         self.assertTrue(check_paste([{"pasted_chars": 201}])["flagged"])
