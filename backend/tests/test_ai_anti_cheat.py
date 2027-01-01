@@ -24,11 +24,11 @@ class VivaDiffTests(unittest.TestCase):
 1,Asha Patil,asha@example.com,Pune,10
 """
         after = """id,name,email,city,score
-1,Asha Changed,new@example.com,Pune,11
+1,Asha Changed,new@example.com,Mumbai,11
 """
         changes = changed_rows(before, after)
         self.assertIn(
-            {"id": "1", "type": "private_change", "columns": ["email", "name"]},
+            {"id": "1", "type": "private_change", "columns": ["city", "email", "name"]},
             changes,
         )
         self.assertTrue(all("before" not in c and "after" not in c for c in changes))
@@ -100,3 +100,15 @@ class VivaDiffTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_invalid_viva_payload_is_flagged_instead_of_crashing(self):
+        result = score_viva(
+            None,
+            None,
+            "id,score\\n1,10\\n",
+            "id,score\\n1,11\\n",
+            seconds_taken=10,
+        )
+        self.assertEqual(result["status"], "FLAGGED")
+        self.assertEqual(result["method"], "rule")
