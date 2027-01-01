@@ -145,13 +145,14 @@ def _ask_llm(system, user):
     except (KeyError, IndexError, TypeError) as exc:
         raise ValueError("Unexpected LLM response shape") from exc
 
-    text = (
-        str(text)
-        .strip()
-        .replace("FENCE_JSON", "")
-        .replace("FENCE", "")
-        .strip()
-    )
+    text = str(text).strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
     return json.loads(text)
 
 
