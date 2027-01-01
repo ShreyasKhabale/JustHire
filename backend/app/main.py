@@ -314,7 +314,20 @@ def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
     raw_answer = payload.answer
     if raw_answer is None:
         raw_answer = json.dumps(artifact, sort_keys=True)
-    paste_flag = any(int(event.get("pasted_chars") or 0) > 200 for event in payload.checkpoints if isinstance(event, dict))
+    paste_flag = False
+    for event in payload.checkpoints:
+        if not isinstance(event, dict):
+            paste_flag = True
+            continue
+        try:
+            pasted_chars = int(event.get("pasted_chars") or 0)
+        except (TypeError, ValueError):
+            paste_flag = True
+            continue
+        if pasted_chars < 0:
+            paste_flag = True
+        elif pasted_chars > 200:
+            paste_flag = True
     score = score_answer(raw_answer)
 
     conn = db()
