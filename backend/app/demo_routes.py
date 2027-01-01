@@ -3,7 +3,26 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from app.main import db, DEMO, AES, audit, decrypt_pii
+from app.main import db, AES, audit, decrypt_pii
+
+DEMO = {
+    "CAND-A19F": {
+        "resume_rank": 3, "score": 92, "paste_flag": False, "status": "CLEAN",
+        "name": "Aarav More", "college": "Unranked Tier-3 College", "email": "aarav@example.com",
+    },
+    "CAND-B42C": {
+        "resume_rank": 1, "score": 54, "paste_flag": False, "status": "CLEAN",
+        "name": "Bhavya Shah", "college": "Elite Campus Institute", "email": "bhavya@example.com",
+    },
+    "CAND-C87D": {
+        "resume_rank": 2, "score": 48, "paste_flag": True, "status": "HITL_FLAG",
+        "name": "Chirag Patil", "college": "Demo City College", "email": "chirag@example.com",
+    },
+    "CAND-D04E": {
+        "resume_rank": 4, "score": 81, "paste_flag": False, "status": "CLEAN",
+        "name": "Diya Rao", "college": "Demo District College", "email": "diya@example.com",
+    },
+}
 
 router = APIRouter(prefix="/demo", tags=["Round 2 demo"])
 SIGNING_KEY = Ed25519PrivateKey.from_private_bytes(hashlib.sha256(b"justhire-rings-demo-signing-key").digest())
