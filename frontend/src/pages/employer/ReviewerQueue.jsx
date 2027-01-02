@@ -1,6 +1,6 @@
 import { useState } from "react";
 import ReplaySlider from "./ReplaySlider.jsx";
-import { DECISION_OPTIONS, decisionLabel, statusMeta, validateReason } from "./employerUtils.js";
+import { DECISION_OPTIONS, challengePrompt, decisionLabel, statusMeta, validateReason } from "./employerUtils.js";
 
 function VerdictChip({ verdict }) {
   if (!verdict) {
@@ -122,6 +122,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
   const items = Array.isArray(queue?.items) ? queue.items : [];
   const [selectedToken, setSelectedToken] = useState(null);
   const [lastOutcome, setLastOutcome] = useState(null);
+  const [challenge, setChallenge] = useState(null);
   const activeItem =
     items.find((item) => item.anonToken === selectedToken) || items[0] || null;
 
@@ -290,6 +291,58 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
             checkpoints={activeItem.checkpoints || []}
             token={activeItem.anonToken}
           />
+
+          <section className="emp-challenge-card" aria-label="Challenge candidate">
+            <div className="emp-section-heading">
+              <div>
+                <span className="emp-split-kicker">Deep verification</span>
+                <h3>Challenge the candidate</h3>
+                <p className="emp-muted emp-muted-tight">
+                  Generate a targeted follow-up from the candidate's actual evidence. Use it to test understanding,
+                  not just memorized answers.
+                </p>
+              </div>
+              <span className="emp-chip emp-chip-neutral">Human-led</span>
+            </div>
+            {challenge ? (
+              <>
+                <div className="emp-challenge-prompt">
+                  <span>Suggested follow-up</span>
+                  <strong>{challenge}</strong>
+                </div>
+                <div className="emp-challenge-actions">
+                  <button
+                    type="button"
+                    className="emp-btn emp-btn-secondary emp-btn-sm"
+                    onClick={() => setChallenge(challengePrompt(activeItem))}
+                  >
+                    Refresh question
+                  </button>
+                  <button
+                    type="button"
+                    className="emp-btn emp-btn-ghost emp-btn-sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(challenge);
+                      } catch {
+                        // Clipboard permissions vary; the generated prompt remains visible.
+                      }
+                    }}
+                  >
+                    Copy question
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="emp-btn emp-btn-primary emp-btn-sm"
+                onClick={() => setChallenge(challengePrompt(activeItem))}
+              >
+                Generate challenge question →
+              </button>
+            )}
+          </section>
 
           <DecisionForm
             key={activeItem.anonToken}
