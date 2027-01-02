@@ -259,15 +259,19 @@ export default function CandidateApp() {
       const questions = extractQuestions(data);
       const nextQuestions = questions.length === 3 ? questions : fallbackQuestions;
       const id = extractSubmissionId(data);
-      const now = Date.now();
+      const serverVivaStartedAt = typeof data?.viva_started_at === "string"
+        ? data.viva_started_at
+        : new Date().toISOString();
+      const vivaStartMs = Date.parse(serverVivaStartedAt);
+      const vivaStart = Number.isFinite(vivaStartMs) ? vivaStartMs : Date.now();
       setSubmissionId(id);
       setTaskSubmitted(true);
       setDeadlineAt(null);
       setSecondsRemaining(taskSeconds);
       setVivaQuestions(nextQuestions);
       setAnswers(["", "", ""]);
-      setVivaStartedAt(new Date(now).toISOString());
-      setVivaDeadlineAt(now + VIVA_SECONDS * 1000);
+      setVivaStartedAt(serverVivaStartedAt);
+      setVivaDeadlineAt(vivaStart + VIVA_SECONDS * 1000);
       setNotice(t.startViva);
     } catch (requestError) {
       setError(`${t.backendError} ${requestError?.message || ""}`.trim());
