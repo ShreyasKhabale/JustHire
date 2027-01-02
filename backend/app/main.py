@@ -10,8 +10,11 @@ from datetime import datetime, timezone
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
+
+from app.ai_anti_cheat.paste_flag import check_paste
+from app.ai_anti_cheat.viva import final_status, make_questions, score_viva
 
 DB_PATH = os.getenv("JUSTHIRE_DB", "justhire.db")
 PII_KEY = os.getenv("PII_KEY_B64")
@@ -28,6 +31,18 @@ SIGNING_KEY = Ed25519PrivateKey.generate()
 VERIFY_KEY = SIGNING_KEY.public_key()
 
 app = FastAPI(title="JustHire Backend", version="0.1.0")
+
+TASK_STARTER_CSV = """candidate_id,skill,score,status
+C001,Communication,85,Verified
+C002,Problem Solving,92,Verified
+C003,Teamwork,78,Pending"""
+
+
+@app.middleware("http")
+async def api_prefix_compat(request: Request, call_next):
+    if request.scope["path"] == "/api" or request.scope["path"].startswith("/api/"):
+        request.scope["path"] = request.scope["path"][4:] or "/"
+    return await call_next(request)
 
 
 def now() -> str:
@@ -311,38 +326,30 @@ def score_answer(answer: str) -> int:
 @app.post("/candidate/submit")
 def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
     artifact = payload.task_artifact or {}
+    final_csv = artifact.get("csv")
+    if not isinstance(final_csv, str) or not final_csv.strip():
+        raise HTTPException(400, "task_artifact.csv is required")
+
     raw_answer = payload.answer
     if raw_answer is None:
         raw_answer = json.dumps(artifact, sort_keys=True)
-    paste_flag = False
-    for event in payload.checkpoints:
-        if not isinstance(event, dict):
-            paste_flag = True
-            continue
-        try:
-            pasted_chars = int(event.get("pasted_chars") or 0)
-        except (TypeError, ValueError):
-            paste_flag = True
-            continue
-        if pasted_chars < 0:
-            paste_flag = True
-        elif pasted_chars > 200:
-            paste_flag = True
+
+    try:
+        paste_result = check_paste(payload.checkpoints)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
     score = score_answer(raw_answer)
+    question_list = make_questions(TASK_STARTER_CSV, final_csv)
+    viva_started = time.time()
 
     conn = db()
     cursor = conn.execute(
         "INSERT INTO submissions(anon_token,answer,score,paste_flag,submitted_at) VALUES(?,?,?,?,?)",
-        (session["anon_token"], raw_answer, score, int(paste_flag), now()),
+        (session["anon_token"], raw_answer, score, int(paste_result["flagged"]), now()),
     )
     submission_id = cursor.lastrowid
 
-    question_list = [
-        "What issue did you notice in the submitted data, and why did it matter?",
-        "Which change did you make first, and how did you verify it?",
-        "What edge case would you test before trusting this result?",
-    ]
-    viva_started = time.time()
     for question in question_list:
         conn.execute(
             "INSERT INTO viva_sessions(anon_token,question,started_at) VALUES(?,?,?)",
@@ -362,7 +369,8 @@ def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
         "SUBMITTED",
         {
             "score": score,
-            "paste_flag": paste_flag,
+            "paste_flag": paste_result["flagged"],
+            "paste_reason": paste_result["reason"],
             "submission_id": submission_id,
             "task_id": payload.task_id,
             "lang_code": payload.lang_code,
@@ -372,7 +380,8 @@ def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
         "anon_token": session["anon_token"],
         "submission_id": submission_id,
         "score": score,
-        "paste_flag": paste_flag,
+        "paste_flag": paste_result["flagged"],
+        "paste_reason": paste_result["reason"],
         "viva_questions": question_list,
         "viva_started_at": datetime.fromtimestamp(viva_started, timezone.utc).isoformat(),
     }
@@ -386,39 +395,78 @@ def candidate_viva(payload: VivaRequest, session=Depends(auth_session)):
         "SELECT * FROM viva_sessions WHERE anon_token=? AND ended_at IS NULL ORDER BY id ASC",
         (session["anon_token"],),
     ).fetchall()
+    submission_row = None
+    if payload.submission_id is not None:
+        submission_row = conn.execute(
+            "SELECT id, answer, paste_flag FROM submissions WHERE id=? AND anon_token=?",
+            (str(payload.submission_id), session["anon_token"]),
+        ).fetchone()
+    conn.close()
 
     if not active_rows:
-        conn.close()
         raise HTTPException(400, "No active viva session")
+    if not submission_row:
+        raise HTTPException(400, "Unknown submission")
 
     started_at = min(row["started_at"] for row in active_rows)
     if time.time() > started_at + 95:
-        conn.close()
         raise HTTPException(403, "Viva time limit expired")
 
     if len(answers) != len(active_rows) or not all(str(answer).strip() for answer in answers):
-        conn.close()
         raise HTTPException(400, "Exactly one non-empty answer is required for each viva question")
 
-    verdict = "CLEAN" if sum(len(str(answer).strip()) for answer in answers) >= 60 else "FLAGGED"
+    try:
+        artifact = json.loads(submission_row["answer"])
+    except (TypeError, ValueError):
+        artifact = {}
+    final_csv = artifact.get("csv") if isinstance(artifact, dict) else None
+    if not isinstance(final_csv, str) or not final_csv.strip():
+        raise HTTPException(400, "Submitted task artifact is missing CSV data")
+
+    server_questions = [row["question"] for row in active_rows]
+    start_dt = datetime.fromtimestamp(started_at, timezone.utc)
+    viva_result = score_viva(
+        server_questions,
+        answers,
+        TASK_STARTER_CSV,
+        final_csv,
+        started_at=start_dt,
+        now=datetime.now(timezone.utc),
+    )
+    paste_result = {
+        "flagged": bool(submission_row["paste_flag"]),
+        "reason": "Paste telemetry exceeded the configured threshold" if submission_row["paste_flag"] else "",
+    }
+    combined = final_status(paste_result, viva_result)
+
     ended_at = time.time()
+    conn = db()
     for row, answer in zip(active_rows, answers):
         conn.execute(
             "UPDATE viva_sessions SET answer=?,verdict=?,ended_at=? WHERE id=?",
-            (str(answer), verdict, ended_at, row["id"]),
+            (str(answer), viva_result["status"], ended_at, row["id"]),
         )
     conn.execute(
         "UPDATE candidates SET state=? WHERE anon_token=?",
-        ("VIVA_CLEAN" if verdict == "CLEAN" else "VIVA_FLAGGED", session["anon_token"]),
+        ("VIVA_CLEAN" if combined["status"] == "CLEAN" else "VIVA_FLAGGED", session["anon_token"]),
     )
     conn.commit()
     conn.close()
 
     audit(session["anon_token"], "candidate", "VIVA_COMPLETED", {
-        "verdict": verdict,
+        "viva_verdict": viva_result["status"],
+        "viva_method": viva_result["method"],
+        "status": combined["status"],
+        "reasons": combined["reasons"],
         "submission_id": payload.submission_id,
     })
-    return {"verdict": verdict, "status": verdict}
+    return {
+        "verdict": combined["status"],
+        "status": combined["status"],
+        "viva_verdict": viva_result["status"],
+        "paste_flag": bool(submission_row["paste_flag"]),
+        "reasons": combined["reasons"],
+    }
 
 
 @app.get("/employer/shortlist")
