@@ -54,7 +54,7 @@ export default function ProofCredential({ token, compact = false }) {
           <span className="emp-split-kicker">Portable credential</span>
           <h4>Proof of Work</h4>
         </div>
-        <span className={`emp-proof-seal ${verified === true ? "is-valid" : ""}`}>{verified === true ? "✓ VERIFIED" : "RINGS"}</span>
+        <span className={`emp-proof-seal ${verified === true ? "is-valid" : ""}`}>{verified === true ? "✓ VERIFIED" : "UNVERIFIED"}</span>
       </div>
 
       {!proof ? (
