@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { statusMeta } from "./employerUtils.js";
+import { statusMeta, trustScoreMeta } from "./employerUtils.js";
+import TrustScoreCard from "./TrustScoreCard.jsx";
+import ProofCredential from "../../components/ProofCredential.jsx";
 
 function LockIcon() {
   return (
@@ -79,6 +81,11 @@ function CandidateCard({ candidate, identity, locked, busyAction, onReveal, onOp
 
         <div className="emp-score-track" aria-hidden="true">
           <span style={{ width: `${Math.max(0, Math.min(100, candidate.score))}%` }} />
+        </div>
+
+        <div className="emp-card-insight-grid">
+          <TrustScoreCard candidate={candidate} />
+          <ProofCredential token={candidate.anonToken} compact />
         </div>
 
         {locked && candidate.profile ? <p className="emp-profile-line">{candidate.profile}</p> : null}
