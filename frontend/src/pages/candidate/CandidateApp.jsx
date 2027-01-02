@@ -320,10 +320,14 @@ export default function CandidateApp() {
       return;
     }
 
+    const liveTextareas = typeof document !== "undefined"
+      ? Array.from(document.querySelectorAll(".jh-question textarea"))
+      : [];
     const currentAnswers = currentVivaQuestions.map((_, index) => {
-      const liveValue = answerRefs.current[index]?.value;
+      const liveValue = liveTextareas[index]?.value;
       return typeof liveValue === "string" ? liveValue : (answers[index] || "");
     });
+    setAnswers(currentAnswers);
 
     const currentVivaStartMs = Date.parse(currentVivaStartedAt || "");
     const currentVivaSeconds = Number.isFinite(currentVivaStartMs)
