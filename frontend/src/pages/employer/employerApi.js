@@ -42,7 +42,7 @@ function readEnv() {
 }
 
 export function getInitialSourceMode(env = readEnv()) {
-  const raw = String(env.VITE_EMPLOYER_DATA_MODE || "mock").toLowerCase();
+  const raw = String(env.VITE_EMPLOYER_DATA_MODE || "live").toLowerCase();
   return SOURCE_MODES.some((mode) => mode.value === raw) ? raw : "mock";
 }
 
