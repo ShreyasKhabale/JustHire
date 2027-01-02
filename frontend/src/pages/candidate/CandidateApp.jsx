@@ -125,6 +125,52 @@ function extractSubmissionId(data) {
   return data?.submission_id || data?.id || data?.submission?.id || null;
 }
 
+function CandidateSidebar({ t, taskSubmitted, submitted }) {
+  const nav = [
+    { href: "#top", label: "Dashboard", icon: "⌂" },
+    { href: "#assessment", label: "My Assessment", icon: "▣", active: true },
+    { href: "#evidence", label: "Evidence", icon: "◈" },
+    { href: "#viva", label: "Viva", icon: "◌" },
+    { href: "#results", label: "Results", icon: "✓" },
+  ];
+
+  return (
+    <aside className="jh-sidebar">
+      <a className="jh-brand" href="#top" aria-label="JustHire home">
+        <span className="jh-brand-mark">J</span>
+        <span>
+          <strong>JustHire</strong>
+          <small>Hire with confidence</small>
+        </span>
+      </a>
+
+      <nav className="jh-nav" aria-label="Candidate workspace">
+        {nav.map((item) => (
+          <a key={item.href} className={item.active ? "jh-nav-link is-active" : "jh-nav-link"} href={item.href}>
+            <span className="jh-nav-icon" aria-hidden="true">{item.icon}</span>
+            <span>{item.label}</span>
+          </a>
+        ))}
+      </nav>
+
+      <div className="jh-sidebar-help">
+        <span className="jh-help-icon">✦</span>
+        <strong>Need help?</strong>
+        <p>Support is available while you complete your assessment.</p>
+        <a href="mailto:support@justhire.example">Get help →</a>
+      </div>
+
+      <div className="jh-sidebar-footer">
+        <span className={submitted ? "jh-side-status is-done" : taskSubmitted ? "jh-side-status" : "jh-side-status is-live"}>
+          <i aria-hidden="true" />
+          {submitted ? "Assessment complete" : taskSubmitted ? "Viva in progress" : "Assessment active"}
+        </span>
+        <a href="#employer" className="jh-switch-workspace">Employer / Reviewer →</a>
+      </div>
+    </aside>
+  );
+}
+
 export default function CandidateApp() {
   const draft = useMemo(() => getInitialDraft(STORAGE_KEY, STARTER_CSV), []);
   const [lang, setLang] = useState(draft.lang);
@@ -371,150 +417,218 @@ export default function CandidateApp() {
 
   if (submitted) {
     return (
-      <main className="jh-shell">
-        <header className="jh-topbar">
-          <a className="jh-logo" href="#top" aria-label="JustHire home"><span className="jh-mark">J</span><span>{t.brand}</span></a>
-          <div className="jh-top-actions">
-            <span className="jh-subtitle">{t.subtitle}</span>
-            <button className="jh-lang" onClick={toggleLanguage}>{t.language}</button>
-          </div>
-        </header>
-        <section className="jh-success">
-          <div className="jh-success-icon">✓</div>
-          <h1>{t.submitted}</h1>
-          <p>{t.submittedHint}</p>
-          <p className="jh-status"><strong>{t.status}:</strong> {submissionStatus || "CLEAN"}</p>
-          <button
-            className="jh-primary"
-            onClick={() => {
-              setSubmitted(false);
-              setTaskSubmitted(true);
-              setNotice("");
-            }}
-          >
-            {t.back}
-          </button>
-        </section>
-        <div className="jh-bottom-note">JustHire · Proof over pedigree</div>
-      </main>
+      <div className="jh-app">
+        <CandidateSidebar t={t} taskSubmitted={taskSubmitted} submitted={submitted} />
+        <div className="jh-main">
+          <header className="jh-topbar">
+            <div>
+              <span className="jh-top-kicker">Candidate workspace</span>
+              <strong>Assessment centre</strong>
+            </div>
+            <div className="jh-top-actions">
+              <span className="jh-subtitle">Proof over pedigree</span>
+              <button className="jh-lang" onClick={toggleLanguage}>{t.language}</button>
+            </div>
+          </header>
+
+          <section className="jh-success jh-success-panel" id="results">
+            <div className="jh-success-icon">✓</div>
+            <span className="jh-success-kicker">Verification complete</span>
+            <h1>{t.submitted}</h1>
+            <p>{t.submittedHint}</p>
+            <div className="jh-result-card">
+              <span>Verification status</span>
+              <strong>{submissionStatus || "CLEAN"}</strong>
+              <small>Your work was sent to the assessment service for verification.</small>
+            </div>
+            <button
+              className="jh-primary"
+              onClick={() => {
+                setSubmitted(false);
+                setTaskSubmitted(true);
+                setNotice("");
+              }}
+            >
+              {t.back}
+            </button>
+          </section>
+          <div className="jh-bottom-note">JustHire · Proof over pedigree</div>
+        </div>
+      </div>
     );
   }
 
+  const stepper = [
+    { label: "Task", done: Boolean(startedAt) },
+    { label: "Checkpoints", done: checks.every(Boolean) },
+    { label: "Evidence", done: pasteEvents.length > 0 },
+    { label: "Viva", done: Boolean(taskSubmitted) },
+    { label: "Verification", done: Boolean(submitted) },
+  ];
+  const activeStep = stepper.findIndex((step) => !step.done);
+
   return (
-    <main className="jh-shell">
-      <header className="jh-topbar">
-        <a className="jh-logo" href="#top" aria-label="JustHire home"><span className="jh-mark">J</span><span>{t.brand}</span></a>
-        <div className="jh-top-actions">
-          <span className="jh-subtitle">{t.subtitle}</span>
-          <button className="jh-lang" onClick={toggleLanguage}>{t.language}</button>
-        </div>
-      </header>
+    <div className="jh-app">
+      <CandidateSidebar t={t} taskSubmitted={taskSubmitted} submitted={submitted} />
+      <div className="jh-main">
+        <header className="jh-topbar">
+          <div>
+            <span className="jh-top-kicker">Candidate workspace</span>
+            <strong>Assessment centre</strong>
+          </div>
+          <div className="jh-top-actions">
+            <span className="jh-subtitle">Proof over pedigree</span>
+            <button className="jh-lang" onClick={toggleLanguage}>{t.language}</button>
+          </div>
+        </header>
 
-      <section className="jh-welcome" id="top">
-        <div>
-          <div className="jh-eyebrow">CANDIDATE TASK · FH-4</div>
-          <h1>{t.taskName}</h1>
-          <p>{t.taskDesc}</p>
-        </div>
-        <div className="jh-timer">
-          <span className="jh-timer-label">◷ {taskSubmitted ? t.vivaTime : t.time}</span>
-          <strong>{taskSubmitted ? `${String(Math.floor(vivaSeconds / 60)).padStart(2, "0")}:${String(vivaSeconds % 60).padStart(2, "0")}` : `${String(Math.floor(taskSeconds / 60)).padStart(2, "0")}:${String(taskSeconds % 60).padStart(2, "0")}`}</strong>
-          {!taskSubmitted && (
-            <div className="jh-timer-actions">
-              <button onClick={() => running ? pauseTimer() : startTimer()} disabled={submitted || submitting}>{running ? t.pause : t.start}</button>
-              <button onClick={resetTimer} disabled={submitted || taskSubmitted || Boolean(sessionSecret)}>{t.reset}</button>
+        <section className="jh-hero" id="top">
+          <div className="jh-hero-copy">
+            <div className="jh-eyebrow">SKILL-FIRST ASSESSMENT · FH-4</div>
+            <h1>{taskSubmitted ? "Explain your work with confidence." : "Prove your skills. Get hired on evidence."}</h1>
+            <p>{t.taskDesc}</p>
+            <div className="jh-hero-badges">
+              <span className="jh-badge"><i className="jh-badge-dot" /> Blind &amp; skill-first</span>
+              <span className="jh-badge">90-second viva</span>
+              <span className="jh-badge">AI + human review</span>
             </div>
-          )}
-        </div>
-      </section>
+          </div>
 
-      <section className="jh-progress-card">
-        <div className="jh-progress-head"><strong>{t.progress}</strong><span>{done}/{total} {t.complete}</span></div>
-        <div className="jh-progress-track"><div style={{ width: `${(done / total) * 100}%` }} /></div>
-      </section>
-
-      {error && <div className="jh-error" role="alert">{error}</div>}
-      {notice && !error && <div className="jh-notice" role="status">{notice}</div>}
-
-      <div className="jh-grid">
-        <section className="jh-card jh-wide">
-          <div className="jh-card-head"><div><span className="jh-step">01</span><h2>{t.editor}</h2></div><span className="jh-chip">{t.csvRows}: {rows}</span></div>
-          <p className="jh-muted">{t.csvHint}</p>
-          <textarea className="jh-csv" spellCheck="false" value={csv} onChange={event => setCsv(event.target.value)} aria-label={t.editor} disabled={taskSubmitted || submitting} />
-          <div className="jh-table-preview">
-            <strong>{lang === "en" ? "Live preview" : lang === "hi" ? "लाइव प्रीव्यू" : "लाईव्ह प्रिव्ह्यू"}</strong>
-            {preview.error ? <p className="jh-error-inline">{preview.error}</p> : (
-              <div className="jh-table-scroll">
-                <table>
-                  <thead><tr>{preview.headers.map(header => <th scope="col" key={header}>{header}</th>)}</tr></thead>
-                  <tbody>{preview.rows.slice(0, 5).map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
-                </table>
+          <div className="jh-timer-card">
+            <div className="jh-timer-status"><i /> {taskSubmitted ? "Viva session active" : "Assessment active"}</div>
+            <span className="jh-timer-label">{taskSubmitted ? t.vivaTime : t.time}</span>
+            <strong className="jh-timer">{taskSubmitted
+              ? `${String(Math.floor(vivaSeconds / 60)).padStart(2, "0")}:${String(vivaSeconds % 60).padStart(2, "0")}`
+              : `${String(Math.floor(taskSeconds / 60)).padStart(2, "0")}:${String(taskSeconds % 60).padStart(2, "0")}`}</strong>
+            {!taskSubmitted && (
+              <div className="jh-timer-actions">
+                <button onClick={() => running ? pauseTimer() : startTimer()} disabled={submitted || submitting}>
+                  {running ? t.pause : t.start}
+                </button>
+                <button onClick={resetTimer} disabled={submitted || taskSubmitted || Boolean(sessionSecret)}>{t.reset}</button>
               </div>
             )}
           </div>
         </section>
 
-        <section className="jh-card">
-          <div className="jh-card-head"><div><span className="jh-step">02</span><h2>{t.checkpoints}</h2></div></div>
-          <div className="jh-check-list">
-            {t.checkpointItems.map((item, i) => (
-              <label className="jh-check" key={i}>
-                <input type="checkbox" checked={Boolean(checks[i])} onChange={event => setChecks(old => old.map((value, index) => index === i ? event.target.checked : value))} disabled={taskSubmitted || submitting} />
-                <span className="jh-check-box">{checks[i] ? "✓" : ""}</span><span className={checks[i] ? "is-done" : ""}>{item}</span>
-              </label>
+        <section className="jh-progress-card" aria-label="Assessment progress">
+          <div className="jh-progress-head">
+            <div>
+              <span className="jh-section-kicker">YOUR PROGRESS</span>
+              <strong>{done}/{total} steps complete</strong>
+            </div>
+            <span>{Math.round((done / total) * 100)}%</span>
+          </div>
+          <div className="jh-progress-track"><div style={{ width: `${(done / total) * 100}%` }} /></div>
+          <div className="jh-stepper">
+            {stepper.map((step, index) => (
+              <div className="jh-step-item" key={step.label}>
+                <div className={step.done ? "jh-step-dot is-done" : index === activeStep ? "jh-step-dot is-active" : "jh-step-dot"}>
+                  {step.done ? "✓" : index + 1}
+                </div>
+                <span>{step.label}</span>
+                {index < stepper.length - 1 ? <i className="jh-step-line" /> : null}
+              </div>
             ))}
           </div>
         </section>
 
-        <section className="jh-card">
-          <div className="jh-card-head"><div><span className="jh-step">03</span><h2>{t.paste}</h2></div><span className="jh-chip">{pasteEvents.length ? t.evidence : t.working}</span></div>
-          <p className="jh-muted">{t.pasteHint}</p>
-          <textarea
-            className="jh-input-area"
-            value={pasted}
-            onChange={event => setPasted(event.target.value)}
-            onPaste={handlePaste}
-            placeholder={t.pastePlaceholder}
-            disabled={taskSubmitted || submitting}
-          />
-          <div className="jh-footnote">{pasteEvents.reduce((totalChars, event) => totalChars + event.pasted_chars, 0)} {lang === "en" ? "pasted characters tracked" : lang === "hi" ? "पेस्ट किए अक्षर ट्रैक हुए" : "पेस्ट केलेले अक्षर ट्रॅक झाले"}</div>
-        </section>
+        {error && <div className="jh-error" role="alert">{error}</div>}
+        {notice && !error && <div className="jh-notice" role="status">{notice}</div>}
 
-        <section className="jh-card jh-wide">
-          <div className="jh-card-head"><div><span className="jh-step">04</span><h2>{t.viva}</h2></div><span className="jh-chip">{taskSubmitted ? `${vivaSeconds}s` : "After task submission"}</span></div>
-          <p className="jh-muted">{t.vivaHint}</p>
-          <div className={`jh-questions ${!taskSubmitted ? "jh-locked" : ""}`}>
-            {vivaQuestions.map((question, i) => (
-              <label className="jh-question" key={i}>
-                <span>{i + 1}. {question}</span>
-                <textarea
-                  ref={element => { answerRefs.current[i] = element; }}
-                  defaultValue={answers[i] || ""}
-                  onInput={event => setAnswers(old => old.map((value, index) => index === i ? event.target.value : value))}
-                  placeholder={t.answer}
-                  rows="2"
-                  disabled={!taskSubmitted || submitting || vivaSeconds <= 0}
-                />
-              </label>
-            ))}
+        <div className="jh-grid">
+          <section className="jh-card jh-wide jh-task-card" id="assessment">
+            <div className="jh-card-head">
+              <div><span className="jh-step">01</span><div><span className="jh-card-kicker">CURRENT TASK</span><h2>{t.editor}</h2></div></div>
+              <span className="jh-chip">{t.csvRows}: {rows}</span>
+            </div>
+            <p className="jh-muted">{t.csvHint}</p>
+            <textarea className="jh-csv" spellCheck="false" value={csv} onChange={event => setCsv(event.target.value)} aria-label={t.editor} disabled={taskSubmitted || submitting} />
+            <div className="jh-table-preview">
+              <strong>{lang === "en" ? "Live preview" : lang === "hi" ? "लाइव प्रीव्यू" : "लाईव्ह प्रिव्ह्यू"}</strong>
+              {preview.error ? <p className="jh-error-inline">{preview.error}</p> : (
+                <div className="jh-table-scroll">
+                  <table>
+                    <thead><tr>{preview.headers.map(header => <th scope="col" key={header}>{header}</th>)}</tr></thead>
+                    <tbody>{preview.rows.slice(0, 5).map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="jh-card" id="evidence">
+            <div className="jh-card-head"><div><span className="jh-step">02</span><div><span className="jh-card-kicker">CHECKPOINTS</span><h2>{t.checkpoints}</h2></div></div></div>
+            <div className="jh-check-list">
+              {t.checkpointItems.map((item, i) => (
+                <label className="jh-check" key={i}>
+                  <input type="checkbox" checked={Boolean(checks[i])} onChange={event => setChecks(old => old.map((value, index) => index === i ? event.target.checked : value))} disabled={taskSubmitted || submitting} />
+                  <span className="jh-check-box">{checks[i] ? "✓" : ""}</span><span className={checks[i] ? "is-done" : ""}>{item}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="jh-card" id="evidence-notes">
+            <div className="jh-card-head"><div><span className="jh-step">03</span><div><span className="jh-card-kicker">EVIDENCE</span><h2>{t.paste}</h2></div></div><span className="jh-chip">{pasteEvents.length ? t.evidence : t.working}</span></div>
+            <p className="jh-muted">{t.pasteHint}</p>
+            <textarea
+              className="jh-input-area"
+              value={pasted}
+              onChange={event => setPasted(event.target.value)}
+              onPaste={handlePaste}
+              placeholder={t.pastePlaceholder}
+              disabled={taskSubmitted || submitting}
+            />
+            <div className="jh-footnote">{pasteEvents.reduce((totalChars, event) => totalChars + event.pasted_chars, 0)} {lang === "en" ? "pasted characters tracked" : lang === "hi" ? "पेस्ट किए अक्षर ट्रैक हुए" : "पेस्ट केलेले अक्षर ट्रॅक झाले"}</div>
+          </section>
+
+          <section className="jh-card jh-wide" id="viva">
+            <div className="jh-card-head"><div><span className="jh-step">04</span><div><span className="jh-card-kicker">QUICK VIVA</span><h2>{t.viva}</h2></div></div><span className="jh-chip">{taskSubmitted ? `${vivaSeconds}s` : "After task submission"}</span></div>
+            <p className="jh-muted">{t.vivaHint}</p>
+            <div className="jh-viva-banner">
+              <span className="jh-viva-icon">◌</span>
+              <div><strong>{taskSubmitted ? "Viva session is live" : "Your viva unlocks after the task"}</strong><span>{taskSubmitted ? "Answer all three questions before the timer ends." : "Complete the task and checkpoints to unlock your verification round."}</span></div>
+            </div>
+            <div className={`jh-questions ${!taskSubmitted ? "jh-locked" : ""}`}>
+              {vivaQuestions.map((question, i) => (
+                <label className="jh-question" key={i}>
+                  <span>{i + 1}. {question}</span>
+                  <textarea
+                    ref={element => { answerRefs.current[i] = element; }}
+                    defaultValue={answers[i] || ""}
+                    onInput={event => setAnswers(old => old.map((value, index) => index === i ? event.target.value : value))}
+                    placeholder={t.answer}
+                    rows="2"
+                    disabled={!taskSubmitted || submitting || vivaSeconds <= 0}
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <div className="jh-trust-banner">
+          <span className="jh-trust-icon">✓</span>
+          <div><strong>Your submission is designed for fair verification.</strong><span>Anonymous evidence is reviewed with automated checks and human oversight.</span></div>
+          <span className="jh-trust-spark">✦</span>
+        </div>
+
+        <footer className="jh-submit-bar">
+          <div>
+            <span className="jh-save-dot" />
+            {notice || (taskSubmitted ? t.startViva : (lang === "en" ? "Your work stays in this browser until submitted." : lang === "hi" ? "सबमिट होने तक आपका काम इसी ब्राउज़र में रहेगा।" : "सबमिट होईपर्यंत तुमचे काम या ब्राउझरमध्ये राहील."))}
           </div>
-        </section>
+          <div className="jh-submit-actions">
+            <button className="jh-secondary" onClick={() => { setError(""); setNotice(t.saved); saveDraft(STORAGE_KEY, { lang, csv, checks, answers, pasted, pasteEvents, secondsRemaining: taskSeconds, deadlineAt, running, startedAt, anonToken, sessionSecret, taskSubmitted, submissionId, vivaQuestions, vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus }); }} disabled={submitting}>{t.save}</button>
+            <button className="jh-primary" onClick={taskSubmitted ? submitViva : submitTask} disabled={submitting || (taskSubmitted && vivaSeconds <= 0)}>
+              {submitting ? "…" : taskSubmitted ? t.submitViva : t.submitTask} <span>→</span>
+            </button>
+          </div>
+        </footer>
+
+        <div className="jh-bottom-note">JustHire · Proof over pedigree</div>
       </div>
-
-      <footer className="jh-submit-bar">
-        <div>
-          <span className="jh-save-dot" />
-          {notice || (taskSubmitted ? t.startViva : (lang === "en" ? "Your work stays in this browser until submitted." : lang === "hi" ? "सबमिट होने तक आपका काम इसी ब्राउज़र में रहेगा।" : "सबमिट होईपर्यंत तुमचे काम या ब्राउझरमध्ये राहील."))}
-        </div>
-        <div className="jh-submit-actions">
-          <button className="jh-secondary" onClick={() => { setError(""); setNotice(t.saved); saveDraft(STORAGE_KEY, { lang, csv, checks, answers, pasted, pasteEvents, secondsRemaining: taskSeconds, deadlineAt, running, startedAt, anonToken, sessionSecret, taskSubmitted, submissionId, vivaQuestions, vivaStartedAt, vivaDeadlineAt, submitted, submissionStatus }); }} disabled={submitting}>{t.save}</button>
-          <button className="jh-primary" onClick={taskSubmitted ? submitViva : submitTask} disabled={submitting || (taskSubmitted && vivaSeconds <= 0)}>
-            {submitting ? "…" : taskSubmitted ? t.submitViva : t.submitTask} <span>→</span>
-          </button>
-        </div>
-      </footer>
-
-      <div className="jh-bottom-note">JustHire · Proof over pedigree</div>
-    </main>
+    </div>
   );
 }
