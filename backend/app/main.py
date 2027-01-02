@@ -604,6 +604,16 @@ def candidate_viva(payload: VivaRequest, session=Depends(auth_session)):
         raise HTTPException(403, "Viva time limit expired")
 
     if len(answers) != len(active_rows) or not all(str(answer).strip() for answer in answers):
+        print(
+            "VIVA_VALIDATION_MISMATCH",
+            {
+                "received_answers": len(answers),
+                "active_rows": len(active_rows),
+                "non_empty_answers": sum(1 for answer in answers if str(answer).strip()),
+                "submission_id": payload.submission_id,
+                "active_ids": [row["id"] for row in active_rows],
+            },
+        )
         raise HTTPException(400, "Exactly one non-empty answer is required for each viva question")
 
     try:
