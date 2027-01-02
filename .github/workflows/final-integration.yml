@@ -1,0 +1,185 @@
+name: JustHire Final Integration Check
+
+on:
+  push:
+    branches: [integration-final-check]
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Run backend tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/backend
+        run: python -m pytest -q
+      - name: Run real HTTP integration flow
+        env:
+          JUSTHIRE_DB: ${{ github.workspace }}/integration-final.db
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/justhire.log 2>&1 &
+          PID=$!
+          trap 'kill $PID' EXIT
+
+          python - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          BASE = "http://127.0.0.1:8000"
+
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(BASE + "/api/health", timeout=2) as r:
+                      assert r.status == 200
+                      break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("Backend did not become ready")
+
+          def request(path, method="GET", payload=None, headers=None):
+              body = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request(
+                  BASE + path,
+                  data=body,
+                  method=method,
+                  headers={"Content-Type": "application/json", **(headers or {})},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as response:
+                      return response.status, json.loads(response.read().decode())
+              except urllib.error.HTTPError as exc:
+                  raise AssertionError(f"{method} {path} -> {exc.code}: {exc.read().decode()}")
+
+          def candidate(token, csv, paste_chars, answers):
+              status, session = request("/api/candidate/session", "POST", {"anon_token": token})
+              assert status == 200
+              auth = {
+                  "X-Anon-Token": token,
+                  "X-Session-Secret": session["session_secret"],
+              }
+              status, submitted = request(
+                  "/api/candidate/submit",
+                  "POST",
+                  {
+                      "anon_token": token,
+                      "task_id": "FH-4",
+                      "lang_code": "en",
+                      "task_artifact": {"csv": csv},
+                      "checkpoints": [{"checkpoint": "paste", "pasted_chars": paste_chars}],
+                  },
+                  auth,
+              )
+              assert status == 200
+              assert len(submitted["viva_questions"]) == 3
+              status, viva = request(
+                  "/api/candidate/viva",
+                  "POST",
+                  {
+                      "anon_token": token,
+                      "submission_id": submitted["submission_id"],
+                      "answers": answers,
+                  },
+                  auth,
+              )
+              assert status == 200
+              return viva
+
+          clean_answers = [
+              "I checked the score against the task requirement and the surrounding rows.",
+              "I verified the cleaned row and confirmed the status before submitting it.",
+              "I would test empty values, duplicate ids, malformed CSV, and unexpected scores.",
+          ]
+          flagged_answers = [
+              "I reviewed the changed row and compared it with the task requirement.",
+              "I checked the result against the surrounding rows before saving it.",
+              "I would test empty values and duplicates before trusting the output.",
+          ]
+
+          clean = candidate(
+              "anon-final-clean-001",
+              "candidate_id,skill,score,status\nC001,Python,95,Verified\n",
+              0,
+              clean_answers,
+          )
+          assert clean["verdict"] == "CLEAN"
+
+          flagged = candidate(
+              "anon-final-flagged-001",
+              "candidate_id,skill,score,status\nC001,Python,95,Verified\n",
+              250,
+              flagged_answers,
+          )
+          assert flagged["verdict"] == "FLAGGED"
+          assert flagged["paste_flag"] is True
+
+          status, queue = request("/api/reviewer/queue")
+          assert status == 200
+          flagged_item = next(item for item in queue["items"] if item["anon_token"] == "anon-final-flagged-001")
+          assert flagged_item["flag_reasons"]
+
+          status, decision = request(
+              "/api/reviewer/decision",
+              "POST",
+              {
+                  "anon_token": "anon-final-flagged-001",
+                  "decision": "APPROVE",
+                  "reason": "Human review confirmed the evidence is sufficient.",
+              },
+          )
+          assert status == 200
+          assert decision["decision"] == "APPROVE"
+
+          status, shortlist = request("/api/employer/shortlist")
+          assert status == 200
+          tokens = {item["anon_token"] for item in shortlist["candidates"]}
+          assert {"anon-final-clean-001", "anon-final-flagged-001"} <= tokens
+          assert shortlist["locked"] is False
+
+          status, lock = request("/api/employer/lock", "POST")
+          assert status == 200 and lock["locked"] is True
+
+          status, locked = request("/api/employer/shortlist")
+          assert status == 200 and locked["locked"] is True
+
+          status, audit = request("/api/employer/audit")
+          assert status == 200
+          assert any(entry["action"] == "SHORTLIST_LOCKED" for entry in audit["entries"])
+          assert any(entry["action"] == "DECISION" and entry["decision"] == "APPROVE" for entry in audit["entries"])
+
+          print("FINAL_INTEGRATION_PASS")
+          print(json.dumps({
+              "clean_viva": clean["verdict"],
+              "flagged_viva": flagged["verdict"],
+              "reviewer_queue": len(queue["items"]),
+              "shortlist_candidates": len(shortlist["candidates"]),
+              "audit_entries": len(audit["entries"]),
+          }, indent=2))
+          PY
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
