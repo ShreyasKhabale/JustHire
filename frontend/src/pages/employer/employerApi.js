@@ -74,12 +74,12 @@ function enrichSyntheticReplay(queueItem, flavor) {
   const rawHasCheckpoints = queueItem.checkpoints.length > 0;
   let checkpoints = queueItem.checkpoints;
   let checkpointSource = rawHasCheckpoints ? "api" : "none";
-  if (!rawHasCheckpoints && known) {
+  if (!rawHasCheckpoints && flavor === "demo" && known) {
     checkpoints = clone(DEMO_REPLAY_CHECKPOINTS);
     checkpointSource = "demo-fixture";
   }
   let flagReasons = queueItem.flagReasons;
-  if (!flagReasons.length && known) {
+  if (!flagReasons.length && flavor === "demo" && known) {
     flagReasons = [...known.flagReasons];
   }
   if (!flagReasons.length) {
@@ -306,7 +306,11 @@ export function createHttpEmployerApi({ flavor = "demo", baseUrl = "/api", fetch
 
   async function seed() {
     if (!isDemo) throw new Error("Seeding is only available against the /demo API.");
-    return request("/demo/seed", { method: "POST" });
+    const raw = await request("/demo/seed", { method: "POST" });
+    lockedLocally = false;
+    knownLocked = false;
+    audit.entries.splice(0, audit.entries.length, ...clone(MOCK_AUDIT_SEED));
+    return raw;
   }
 
   async function getShortlist() {
