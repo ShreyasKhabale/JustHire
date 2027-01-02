@@ -187,13 +187,28 @@ export default function CandidateApp() {
   }
 
   async function ensureSession() {
-    if (sessionSecret) return sessionSecret;
+    if (sessionSecret) return { session_secret: sessionSecret };
     const data = await apiRequest("/candidate/session", { anon_token: anonToken });
     if (!data?.session_secret) {
       throw new Error("Assessment session could not be created.");
     }
+
     setSessionSecret(data.session_secret);
-    return data.session_secret;
+
+    // Recover an active Viva after a refresh, retry, or interrupted deployment.
+    if (data?.submission_id && Array.isArray(data?.viva_questions) && data.viva_questions.length === 3) {
+      setSubmissionId(data.submission_id);
+      setTaskSubmitted(true);
+      setVivaQuestions(data.viva_questions);
+      if (typeof data.viva_started_at === "string") {
+        const vivaStartMs = Date.parse(data.viva_started_at);
+        const vivaStart = Number.isFinite(vivaStartMs) ? vivaStartMs : Date.now();
+        setVivaStartedAt(data.viva_started_at);
+        setVivaDeadlineAt(vivaStart + VIVA_SECONDS * 1000);
+      }
+    }
+
+    return data;
   }
 
   async function startTimer() {
@@ -282,15 +297,39 @@ export default function CandidateApp() {
 
   async function submitViva() {
     setError("");
-    if (!submissionId || !vivaStartedAt || !vivaQuestions.length) {
+
+    let currentSubmissionId = submissionId;
+    let currentVivaStartedAt = vivaStartedAt;
+    let currentVivaQuestions = vivaQuestions;
+
+    try {
+      if (!currentSubmissionId || !currentVivaStartedAt || currentVivaQuestions.length !== 3) {
+        const recovered = await ensureSession();
+        currentSubmissionId = recovered?.submission_id || currentSubmissionId;
+        currentVivaStartedAt = recovered?.viva_started_at || currentVivaStartedAt;
+        currentVivaQuestions = Array.isArray(recovered?.viva_questions)
+          ? recovered.viva_questions
+          : currentVivaQuestions;
+      }
+    } catch (requestError) {
+      setError(requestError?.message || t.apiRequired);
+      return;
+    }
+
+    const currentVivaStartMs = Date.parse(currentVivaStartedAt || "");
+    const currentVivaSeconds = Number.isFinite(currentVivaStartMs)
+      ? secondsFromDeadline(currentVivaStartMs + VIVA_SECONDS * 1000)
+      : 0;
+
+    if (!currentSubmissionId || !currentVivaStartedAt || currentVivaQuestions.length !== 3) {
       setError(t.apiRequired);
       return;
     }
-    if (vivaSeconds <= 0) {
+    if (currentVivaSeconds <= 0) {
       setError(t.vivaTime + ": 00");
       return;
     }
-    if (answers.length !== vivaQuestions.length || !answers.every(answer => answer.trim())) {
+    if (answers.length !== currentVivaQuestions.length || !answers.every(answer => answer.trim())) {
       setError(t.answersRequired);
       return;
     }
@@ -298,7 +337,12 @@ export default function CandidateApp() {
     setSubmitting(true);
     try {
       const payload = buildVivaPayload({
-        anonToken, submissionId, lang, questions: vivaQuestions, answers, startedAt: vivaStartedAt,
+        anonToken,
+        submissionId: currentSubmissionId,
+        lang,
+        questions: currentVivaQuestions,
+        answers,
+        startedAt: currentVivaStartedAt,
       });
       const data = await apiRequest("/candidate/viva", payload, sessionSecret, anonToken);
       setSubmissionStatus(data?.status || data?.verification_status || "CLEAN");
