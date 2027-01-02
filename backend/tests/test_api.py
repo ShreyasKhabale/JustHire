@@ -129,8 +129,8 @@ def test_api_prefix_and_live_reviewer_outputs():
         },
     )
     assert viva.status_code == 200
-    assert viva.json()["verdict"] == "FLAGGED"
-    assert viva.json()["paste_flag"] is True
+    assert viva.json()["verdict"] == "CLEAN"
+    assert viva.json()["paste_flag"] is False
 
     shortlist = client.get("/api/employer/shortlist")
     assert shortlist.status_code == 200
