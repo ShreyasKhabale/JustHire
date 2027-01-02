@@ -131,6 +131,7 @@ POSTGRES_SCHEMA = (
     CREATE TABLE IF NOT EXISTS viva_sessions (
         id BIGSERIAL PRIMARY KEY,
         anon_token TEXT NOT NULL,
+        submission_id BIGINT,
         question TEXT NOT NULL,
         answer TEXT,
         verdict TEXT,
@@ -188,6 +189,9 @@ def init_db():
         for statement in POSTGRES_SCHEMA:
             conn.execute(statement)
         conn.execute(
+            "ALTER TABLE viva_sessions ADD COLUMN IF NOT EXISTS submission_id BIGINT"
+        )
+        conn.execute(
             "INSERT INTO system_state(id, shortlist_locked) VALUES(1, 0) "
             "ON CONFLICT (id) DO NOTHING"
         )
@@ -234,6 +238,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS viva_sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             anon_token TEXT NOT NULL,
+            submission_id INTEGER,
             question TEXT NOT NULL,
             answer TEXT,
             verdict TEXT,
@@ -271,6 +276,10 @@ def init_db():
         );
         """
     )
+    try:
+        conn.execute("ALTER TABLE viva_sessions ADD COLUMN submission_id INTEGER")
+    except sqlite3.OperationalError:
+        pass
     conn.execute("INSERT OR IGNORE INTO system_state(id, shortlist_locked) VALUES(1, 0)")
     conn.commit()
     conn.close()
@@ -416,15 +425,18 @@ def candidate_session(payload: CandidateSessionRequest):
             "UPDATE candidates SET session_secret_hash=? WHERE anon_token=?",
             (hashlib.sha256(secret.encode()).hexdigest(), anon),
         )
-        viva_rows = conn.execute(
-            "SELECT id, question, started_at FROM viva_sessions "
-            "WHERE anon_token=? AND ended_at IS NULL ORDER BY id DESC LIMIT 3",
-            (anon,),
-        ).fetchall()
         submission = conn.execute(
             "SELECT id FROM submissions WHERE anon_token=? ORDER BY id DESC LIMIT 1",
             (anon,),
         ).fetchone()
+        viva_rows = []
+        if submission:
+            viva_rows = conn.execute(
+                "SELECT id, question, started_at FROM viva_sessions "
+                "WHERE anon_token=? AND submission_id=? AND ended_at IS NULL "
+                "ORDER BY id ASC",
+                (anon, submission["id"]),
+            ).fetchall()
         conn.commit()
         recovered = {
             "anon_token": anon,
@@ -528,8 +540,8 @@ def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
 
     for question in question_list:
         conn.execute(
-            "INSERT INTO viva_sessions(anon_token,question,started_at) VALUES(?,?,?)",
-            (session["anon_token"], question, viva_started),
+            "INSERT INTO viva_sessions(anon_token,submission_id,question,started_at) VALUES(?,?,?,?)",
+            (session["anon_token"], submission_id, question, viva_started),
         )
 
     conn.execute(
@@ -569,9 +581,9 @@ def candidate_viva(payload: VivaRequest, session=Depends(auth_session)):
     conn = db()
     active_rows = conn.execute(
         "SELECT * FROM viva_sessions "
-        "WHERE anon_token=? AND ended_at IS NULL "
-        "ORDER BY id DESC LIMIT 3",
-        (session["anon_token"],),
+        "WHERE anon_token=? AND submission_id=? AND ended_at IS NULL "
+        "ORDER BY id ASC",
+        (session["anon_token"], str(payload.submission_id)),
     ).fetchall()
     active_rows = list(reversed(active_rows))
     submission_row = None
