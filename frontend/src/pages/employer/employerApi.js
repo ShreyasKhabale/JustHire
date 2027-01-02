@@ -443,9 +443,11 @@ export function createHttpEmployerApi({ flavor = "demo", baseUrl = "/api", fetch
   }
 
   async function getAuditLog() {
-    const note = isDemo
-      ? "Demo API has no audit endpoint: synthetic seed history is shown and your actions are appended in this browser session."
-      : "Live API has no audit-log endpoint yet: entries below are actions taken in this browser session only.";
+    if (!isDemo) {
+      const raw = await request("/employer/audit");
+      return normalizeAuditResponse(raw);
+    }
+    const note = "Demo API has no audit endpoint: synthetic seed history is shown and your actions are appended in this browser session.";
     return { entries: clone(audit.entries), note };
   }
 
