@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReplaySlider from "./ReplaySlider.jsx";
 import { DECISION_OPTIONS, challengePrompt, decisionLabel, statusMeta, validateReason } from "./employerUtils.js";
 
@@ -125,6 +125,10 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
   const [challenge, setChallenge] = useState(null);
   const activeItem =
     items.find((item) => item.anonToken === selectedToken) || items[0] || null;
+
+  useEffect(() => {
+    setChallenge(null);
+  }, [activeItem?.anonToken]);
 
   async function submitDecision(decision, reason) {
     if (!activeItem) return { ok: false, error: "No candidate selected." };
