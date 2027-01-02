@@ -472,6 +472,7 @@ def candidate_viva(payload: VivaRequest, session=Depends(auth_session)):
 @app.get("/employer/shortlist")
 def employer_shortlist():
     conn = db()
+    locked = bool(conn.execute("SELECT shortlist_locked FROM system_state WHERE id=1").fetchone()["shortlist_locked"])
     rows = conn.execute(
         """
         SELECT c.anon_token, s.score AS blind_score, s.paste_flag
@@ -491,7 +492,7 @@ def employer_shortlist():
     conn.close()
 
     return {
-        "locked": False,
+        "locked": locked,
         "candidates": [
             {
                 "anon_token": r["anon_token"],
@@ -506,6 +507,7 @@ def employer_shortlist():
 @app.post("/employer/lock")
 def employer_lock():
     conn = db()
+    conn.execute("UPDATE system_state SET shortlist_locked=1 WHERE id=1")
     conn.execute("UPDATE shortlist SET locked=1")
     conn.commit()
     conn.close()
@@ -518,14 +520,68 @@ def reviewer_queue():
     conn = db()
     rows = conn.execute(
         """
-        SELECT c.anon_token, s.score, s.paste_flag, c.state
+        SELECT
+            c.anon_token,
+            s.score,
+            s.paste_flag,
+            c.state,
+            v.question,
+            v.answer,
+            v.verdict
         FROM candidates c
         JOIN submissions s ON s.anon_token=c.anon_token
+        LEFT JOIN viva_sessions v
+            ON v.id = (
+                SELECT MAX(v2.id)
+                FROM viva_sessions v2
+                WHERE v2.anon_token=c.anon_token
+            )
         WHERE c.state='VIVA_FLAGGED' OR s.paste_flag=1
         """
     ).fetchall()
     conn.close()
-    return {"items": [dict(r) for r in rows]}
+
+    items = []
+    for row in rows:
+        item = dict(row)
+        reasons = []
+        if item["paste_flag"]:
+            reasons.append("Paste telemetry exceeded the configured threshold.")
+        if item["state"] == "VIVA_FLAGGED" or item["verdict"] == "FLAGGED":
+            reasons.append("Viva verification was flagged for human review.")
+        item["flag_reasons"] = reasons
+        item["checkpoints"] = []
+        items.append(item)
+    return {"items": items}
+
+
+@app.get("/employer/audit")
+def employer_audit():
+    conn = db()
+    rows = conn.execute(
+        "SELECT id,anon_token,actor,action,metadata,created_at FROM audit_logs ORDER BY id DESC"
+    ).fetchall()
+    conn.close()
+
+    entries = []
+    for row in rows:
+        metadata = {}
+        try:
+            metadata = json.loads(row["metadata"] or "{}")
+        except (TypeError, ValueError):
+            metadata = {}
+        entries.append({
+            "id": row["id"],
+            "anon_token": row["anon_token"],
+            "actor": row["actor"],
+            "action": row["action"],
+            "reason": metadata.get("reason") or metadata.get("reasons") or "",
+            "decision": metadata.get("decision"),
+            "details": metadata,
+            "created_at": row["created_at"],
+            "source": "backend",
+        })
+    return {"entries": entries}
 
 
 @app.post("/reviewer/decision")
