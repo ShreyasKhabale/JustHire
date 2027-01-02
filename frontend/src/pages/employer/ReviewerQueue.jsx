@@ -338,7 +338,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
               <button
                 type="button"
                 className="emp-btn emp-btn-primary emp-btn-sm"
-                onClick={() => setChallenge(challengePrompt(activeItem))}
+                onClick={() => setChallenge({ token: activeItem.anonToken, question: challengePrompt(activeItem) })}
               >
                 Generate challenge question →
               </button>
