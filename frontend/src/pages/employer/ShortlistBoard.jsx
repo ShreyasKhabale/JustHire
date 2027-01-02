@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { statusMeta, trustScoreMeta } from "./employerUtils.js";
+import { statusMeta } from "./employerUtils.js";
 import TrustScoreCard from "./TrustScoreCard.jsx";
 import ProofCredential from "../../components/ProofCredential.jsx";
 
