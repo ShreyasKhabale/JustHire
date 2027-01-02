@@ -125,7 +125,7 @@ function extractSubmissionId(data) {
   return data?.submission_id || data?.id || data?.submission?.id || null;
 }
 
-function CandidateSidebar({ t, taskSubmitted, submitted }) {
+function CandidateSidebar({ taskSubmitted, submitted }) {
   const nav = [
     { href: "#top", label: "Dashboard", icon: "⌂" },
     { href: "#assessment", label: "My Assessment", icon: "▣", active: true },
@@ -418,7 +418,7 @@ export default function CandidateApp() {
   if (submitted) {
     return (
       <div className="jh-app">
-        <CandidateSidebar t={t} taskSubmitted={taskSubmitted} submitted={submitted} />
+        <CandidateSidebar taskSubmitted={taskSubmitted} submitted={submitted} />
         <div className="jh-main">
           <header className="jh-topbar">
             <div>
