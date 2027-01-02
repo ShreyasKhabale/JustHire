@@ -363,6 +363,13 @@ def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
     viva_started = time.time()
 
     conn = db()
+    # A browser retry/reload can create another task submission for the same
+    # anonymous session. Close any previous active viva set so the candidate
+    # always answers exactly the latest three questions.
+    conn.execute(
+        "UPDATE viva_sessions SET ended_at=? WHERE anon_token=? AND ended_at IS NULL",
+        (viva_started, session["anon_token"]),
+    )
     cursor = conn.execute(
         "INSERT INTO submissions(anon_token,answer,score,paste_flag,submitted_at) VALUES(?,?,?,?,?)",
         (session["anon_token"], raw_answer, score, int(paste_result["flagged"]), now()),
@@ -411,9 +418,12 @@ def candidate_viva(payload: VivaRequest, session=Depends(auth_session)):
     answers = payload.answers if payload.answers else ([payload.answer] if payload.answer is not None else [])
     conn = db()
     active_rows = conn.execute(
-        "SELECT * FROM viva_sessions WHERE anon_token=? AND ended_at IS NULL ORDER BY id ASC",
+        "SELECT * FROM viva_sessions "
+        "WHERE anon_token=? AND ended_at IS NULL "
+        "ORDER BY id DESC LIMIT 3",
         (session["anon_token"],),
     ).fetchall()
+    active_rows = list(reversed(active_rows))
     submission_row = None
     if payload.submission_id is not None:
         submission_row = conn.execute(
