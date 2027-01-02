@@ -485,9 +485,8 @@ export default function CandidateApp() {
                 <span>{i + 1}. {question}</span>
                 <textarea
                   ref={element => { answerRefs.current[i] = element; }}
-                  value={answers[i] || ""}
+                  defaultValue={answers[i] || ""}
                   onInput={event => setAnswers(old => old.map((value, index) => index === i ? event.target.value : value))}
-                  onChange={event => setAnswers(old => old.map((value, index) => index === i ? event.target.value : value))}
                   placeholder={t.answer}
                   rows="2"
                   disabled={!taskSubmitted || submitting || vivaSeconds <= 0}
