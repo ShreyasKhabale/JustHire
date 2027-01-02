@@ -226,6 +226,12 @@ test("demo HTTP adapter calls /demo endpoints and normalizes responses", async (
   assert.match(decisionCall.url, /decision=APPROVE/);
   assert.match(decisionCall.url, /reason=Evidence\+is\+sufficient\+to\+approve\./);
 
+  const auditBeforeSeed = await api.getAuditLog();
+  assert.ok(auditBeforeSeed.entries.some((entry) => entry.source === "seed"));
+  assert.ok(auditBeforeSeed.entries.some((entry) => entry.action === "LOCK_BLIND_SHORTLIST" && entry.source === "local-session"));
+  assert.ok(auditBeforeSeed.entries.some((entry) => entry.action === "IDENTITY_REVEALED" && entry.source === "local-session"));
+  assert.ok(auditBeforeSeed.entries.some((entry) => entry.action === "DECISION" && entry.decision === "APPROVE"));
+
   const seeded = await api.seed();
   assert.equal(seeded.seeded, true);
 
@@ -234,12 +240,6 @@ test("demo HTTP adapter calls /demo endpoints and normalizes responses", async (
   const resetAudit = await api.getAuditLog();
   assert.equal(resetAudit.entries.length, MOCK_AUDIT_SEED.length);
   assert.ok(!resetAudit.entries.some((entry) => entry.action === "LOCK_BLIND_SHORTLIST" && entry.source === "local-session"));
-
-  const audit = await api.getAuditLog();
-  assert.ok(audit.entries.some((entry) => entry.source === "seed"));
-  assert.ok(audit.entries.some((entry) => entry.action === "LOCK_BLIND_SHORTLIST" && entry.source === "local-session"));
-  assert.ok(audit.entries.some((entry) => entry.action === "IDENTITY_REVEALED" && entry.source === "local-session"));
-  assert.ok(audit.entries.some((entry) => entry.action === "DECISION" && entry.decision === "APPROVE"));
 });
 
 test("live HTTP adapter never injects demo replay evidence for synthetic-looking tokens", async () => {
