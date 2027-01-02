@@ -127,13 +127,31 @@ function extractSubmissionId(data) {
 }
 
 function CandidateSidebar({ taskSubmitted, submitted }) {
+  const [activeHref, setActiveHref] = useState(() => {
+    if (typeof window === "undefined") return "#assessment";
+    const hash = window.location.hash;
+    return ["#top", "#assessment", "#evidence-notes", "#viva", "#results"].includes(hash)
+      ? hash
+      : "#assessment";
+  });
   const nav = [
     { href: "#top", label: "Dashboard", icon: "⌂" },
-    { href: "#assessment", label: "My Assessment", icon: "▣", active: true },
-    { href: "#evidence", label: "Evidence", icon: "◈" },
+    { href: "#assessment", label: "My Assessment", icon: "▣" },
+    { href: "#evidence-notes", label: "Evidence", icon: "◈" },
     { href: "#viva", label: "Viva", icon: "◌" },
     { href: "#results", label: "Results", icon: "✓" },
   ];
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hash = window.location.hash;
+      if (["#top", "#assessment", "#evidence-notes", "#viva", "#results"].includes(hash)) {
+        setActiveHref(hash);
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   return (
     <aside className="jh-sidebar">
@@ -147,7 +165,13 @@ function CandidateSidebar({ taskSubmitted, submitted }) {
 
       <nav className="jh-nav" aria-label="Candidate workspace">
         {nav.map((item) => (
-          <a key={item.href} className={item.active ? "jh-nav-link is-active" : "jh-nav-link"} href={item.href}>
+          <a
+            key={item.href}
+            className={activeHref === item.href ? "jh-nav-link is-active" : "jh-nav-link"}
+            href={item.href}
+            onClick={() => setActiveHref(item.href)}
+            aria-current={activeHref === item.href ? "page" : undefined}
+          >
             <span className="jh-nav-icon" aria-hidden="true">{item.icon}</span>
             <span>{item.label}</span>
           </a>
