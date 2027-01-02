@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./CandidateApp.css";
+import ProofCredential from "../../components/ProofCredential.jsx";
 import {
   TASK_SECONDS,
   VIVA_SECONDS,
@@ -441,6 +442,7 @@ export default function CandidateApp() {
               <strong>{submissionStatus || "CLEAN"}</strong>
               <small>Your work was sent to the assessment service for verification.</small>
             </div>
+            <ProofCredential token={anonToken} compact />
             <button
               className="jh-primary"
               onClick={() => {
