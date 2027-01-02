@@ -11,6 +11,7 @@ import {
   normalizeAuditEntry,
   normalizeQueueResponse,
   normalizeShortlistResponse,
+  normalizeAuditResponse,
   validateReason,
 } from "./employerUtils.js";
 
