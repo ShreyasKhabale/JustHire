@@ -309,7 +309,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
               <>
                 <div className="emp-challenge-prompt">
                   <span>Suggested follow-up</span>
-                  <strong>{challenge}</strong>
+                  <strong>{activeChallenge}</strong>
                 </div>
                 <div className="emp-challenge-actions">
                   <button
