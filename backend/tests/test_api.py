@@ -185,3 +185,42 @@ def test_reviewer_queue_exposes_flag_reasons():
     assert queue.status_code == 200
     item = next(row for row in queue.json()["items"] if row["anon_token"] == anon_token)
     assert item["flag_reasons"]
+
+
+def test_retried_submission_uses_only_latest_viva_questions():
+    anon_token = f"anon-viva-retry-{uuid4().hex}"
+    session = client.post("/candidate/session", json={"anon_token": anon_token})
+    assert session.status_code == 200
+    headers = {
+        "X-Anon-Token": anon_token,
+        "X-Session-Secret": session.json()["session_secret"],
+    }
+
+    first = client.post(
+        "/candidate/submit",
+        headers=headers,
+        json={"task_artifact": {"csv": "id,score\n1,10\n"}, "checkpoints": []},
+    )
+    assert first.status_code == 200
+
+    second = client.post(
+        "/candidate/submit",
+        headers=headers,
+        json={"task_artifact": {"csv": "id,score\n1,20\n"}, "checkpoints": []},
+    )
+    assert second.status_code == 200
+    assert len(second.json()["viva_questions"]) == 3
+
+    viva = client.post(
+        "/candidate/viva",
+        headers=headers,
+        json={
+            "submission_id": second.json()["submission_id"],
+            "answers": [
+                "I checked the changed score against the task requirement.",
+                "I verified the updated row and compared it with the surrounding data.",
+                "I would test duplicate ids, empty values, and malformed CSV before trusting it.",
+            ],
+        },
+    )
+    assert viva.status_code == 200
