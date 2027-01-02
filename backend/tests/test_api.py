@@ -65,7 +65,8 @@ def test_anonymous_candidate_flow_matches_frontend_contract():
         },
     )
     assert viva.status_code == 200
-    assert viva.json()["verdict"] == "CLEAN"
+    assert viva.json()["verdict"] == "FLAGGED"
+    assert viva.json()["paste_flag"] is True
 
 
 def test_reviewer_decision_persists_reason():
@@ -94,3 +95,92 @@ def test_reviewer_decision_persists_reason():
     )
     assert decision.status_code == 200
     assert decision.json()["reason"]
+
+
+def test_api_prefix_and_live_reviewer_outputs():
+    anon_token = f"anon-api-prefix-{uuid4().hex}"
+    session = client.post("/api/candidate/session", json={"anon_token": anon_token})
+    assert session.status_code == 200
+    headers = {
+        "X-Anon-Token": anon_token,
+        "X-Session-Secret": session.json()["session_secret"],
+    }
+
+    submit = client.post(
+        "/api/candidate/submit",
+        headers=headers,
+        json={
+            "task_artifact": {"csv": "candidate_id,skill,score,status\nC001,Python,95,Verified\n"},
+            "checkpoints": [],
+        },
+    )
+    assert submit.status_code == 200
+
+    viva = client.post(
+        "/api/candidate/viva",
+        headers=headers,
+        json={
+            "submission_id": submit.json()["submission_id"],
+            "answers": [
+                "I checked the changed score against the task requirement and surrounding rows.",
+                "I verified the cleaned row and confirmed the status before submitting.",
+                "I would test empty values, duplicates, malformed CSV, and unexpected scores.",
+            ],
+        },
+    )
+    assert viva.status_code == 200
+    assert viva.json()["verdict"] == "CLEAN"
+
+    shortlist = client.get("/api/employer/shortlist")
+    assert shortlist.status_code == 200
+    assert shortlist.json()["candidates"][0]["anon_token"] == anon_token
+    assert shortlist.json()["locked"] is False
+
+    lock = client.post("/api/employer/lock")
+    assert lock.status_code == 200
+
+    locked_view = client.get("/api/employer/shortlist")
+    assert locked_view.status_code == 200
+    assert locked_view.json()["locked"] is True
+
+    audit = client.get("/api/employer/audit")
+    assert audit.status_code == 200
+    assert any(entry["action"] == "SHORTLIST_LOCKED" for entry in audit.json()["entries"])
+
+
+def test_reviewer_queue_exposes_flag_reasons():
+    anon_token = f"anon-flag-queue-{uuid4().hex}"
+    session = client.post("/candidate/session", json={"anon_token": anon_token})
+    headers = {
+        "X-Anon-Token": anon_token,
+        "X-Session-Secret": session.json()["session_secret"],
+    }
+    submit = client.post(
+        "/candidate/submit",
+        headers=headers,
+        json={
+            "task_artifact": {"csv": "candidate_id,skill,score,status\nC001,Python,95,Verified\n"},
+            "checkpoints": [{"checkpoint": "paste", "pasted_chars": 250}],
+        },
+    )
+    assert submit.status_code == 200
+
+    viva = client.post(
+        "/candidate/viva",
+        headers=headers,
+        json={
+            "submission_id": submit.json()["submission_id"],
+            "answers": [
+                "I made this change because the score was inconsistent with the surrounding entries.",
+                "I verified it against the task requirements and inspected the neighboring rows.",
+                "I would test duplicate ids and empty fields before trusting the result.",
+            ],
+        },
+    )
+    assert viva.status_code == 200
+    assert viva.json()["verdict"] == "FLAGGED"
+
+    queue = client.get("/reviewer/queue")
+    assert queue.status_code == 200
+    item = next(row for row in queue.json()["items"] if row["anon_token"] == anon_token)
+    assert item["flag_reasons"]
