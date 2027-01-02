@@ -2,7 +2,7 @@ name: JustHire Final Integration Check
 
 on:
   push:
-    branches: [integration-final-check]
+    branches: [main, integration-final-check]
   workflow_dispatch:
 
 jobs:
