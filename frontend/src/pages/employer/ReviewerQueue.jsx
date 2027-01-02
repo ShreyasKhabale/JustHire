@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import ReplaySlider from "./ReplaySlider.jsx";
 import { DECISION_OPTIONS, challengePrompt, decisionLabel, statusMeta, validateReason } from "./employerUtils.js";
 
@@ -125,10 +125,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
   const [challenge, setChallenge] = useState(null);
   const activeItem =
     items.find((item) => item.anonToken === selectedToken) || items[0] || null;
-
-  useEffect(() => {
-    setChallenge(null);
-  }, [activeItem?.anonToken]);
+  const activeChallenge = challenge?.token === activeItem?.anonToken ? challenge.question : null;
 
   async function submitDecision(decision, reason) {
     if (!activeItem) return { ok: false, error: "No candidate selected." };
@@ -308,7 +305,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
               </div>
               <span className="emp-chip emp-chip-neutral">Human-led</span>
             </div>
-            {challenge ? (
+            {activeChallenge ? (
               <>
                 <div className="emp-challenge-prompt">
                   <span>Suggested follow-up</span>
@@ -318,7 +315,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
                   <button
                     type="button"
                     className="emp-btn emp-btn-secondary emp-btn-sm"
-                    onClick={() => setChallenge(challengePrompt(activeItem))}
+                    onClick={() => setChallenge({ token: activeItem.anonToken, question: challengePrompt(activeItem) })}
                   >
                     Refresh question
                   </button>
@@ -327,7 +324,7 @@ export default function ReviewerQueue({ queue, busy, onDecision, onOpenShortlist
                     className="emp-btn emp-btn-ghost emp-btn-sm"
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(challenge);
+                        await navigator.clipboard.writeText(activeChallenge);
                       } catch {
                         // Clipboard permissions vary; the generated prompt remains visible.
                       }
