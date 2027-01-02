@@ -290,8 +290,39 @@ def candidate_session(payload: CandidateSessionRequest):
     conn = db()
     row = conn.execute("SELECT anon_token, deadline FROM candidates WHERE anon_token=?", (anon,)).fetchone()
     if row:
+        # Rotate the anonymous session secret so a fresh browser can recover
+        # an existing demo session without ever storing the raw secret in DB.
+        secret = secrets.token_urlsafe(24)
+        conn.execute(
+            "UPDATE candidates SET session_secret_hash=? WHERE anon_token=?",
+            (hashlib.sha256(secret.encode()).hexdigest(), anon),
+        )
+        viva_rows = conn.execute(
+            "SELECT id, question, started_at FROM viva_sessions "
+            "WHERE anon_token=? AND ended_at IS NULL ORDER BY id DESC LIMIT 3",
+            (anon,),
+        ).fetchall()
+        submission = conn.execute(
+            "SELECT id FROM submissions WHERE anon_token=? ORDER BY id DESC LIMIT 1",
+            (anon,),
+        ).fetchone()
+        conn.commit()
+        recovered = {
+            "anon_token": anon,
+            "session_exists": True,
+            "session_secret": secret,
+            "deadline_epoch": row["deadline"],
+        }
+        if viva_rows and submission:
+            recovered.update({
+                "submission_id": submission["id"],
+                "viva_questions": [item["question"] for item in reversed(viva_rows)],
+                "viva_started_at": datetime.fromtimestamp(
+                    min(item["started_at"] for item in viva_rows), timezone.utc
+                ).isoformat(),
+            })
         conn.close()
-        return {"anon_token": anon, "session_exists": True}
+        return recovered
     secret = secrets.token_urlsafe(24)
     started = time.time()
     deadline = started + 45 * 60
