@@ -608,7 +608,7 @@ export default function CandidateApp() {
           </section>
         </div>
 
-        <div className="jh-trust-banner">
+        <div className="jh-trust-banner" id="results">
           <span className="jh-trust-icon">✓</span>
           <div><strong>Your submission is designed for fair verification.</strong><span>Anonymous evidence is reviewed with automated checks and human oversight.</span></div>
           <span className="jh-trust-spark">✦</span>
