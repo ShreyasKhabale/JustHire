@@ -11,12 +11,13 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.ai_anti_cheat.paste_flag import check_paste
 from app.ai_anti_cheat.viva import final_status, make_questions, score_viva
 
-DB_PATH = os.getenv("JUSTHIRE_DB", "justhire.db")
+DB_PATH = os.getenv("JUSTHIRE_DB") or ("/tmp/justhire.db" if os.getenv("VERCEL") == "1" else "justhire.db")
 PII_KEY = os.getenv("PII_KEY_B64")
 if PII_KEY:
     pii_key = base64.urlsafe_b64decode(PII_KEY)
@@ -31,6 +32,24 @@ SIGNING_KEY = Ed25519PrivateKey.generate()
 VERIFY_KEY = SIGNING_KEY.public_key()
 
 app = FastAPI(title="JustHire Backend", version="0.1.0")
+
+_cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "https://justhire.vercel.app,http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 TASK_STARTER_CSV = """candidate_id,skill,score,status
 C001,Communication,85,Verified
