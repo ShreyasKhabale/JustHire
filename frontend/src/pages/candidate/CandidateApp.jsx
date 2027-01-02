@@ -269,7 +269,8 @@ export default function CandidateApp() {
       const payload = buildSubmissionPayload({
         anonToken, lang, csv, checks, pasteEvents, startedAt,
       });
-      const secret = await ensureSession();
+      const sessionData = await ensureSession();
+      const secret = sessionData?.session_secret || sessionSecret;
       const data = await apiRequest("/candidate/submit", payload, secret, anonToken);
       const questions = extractQuestions(data);
       const nextQuestions = questions.length === 3 ? questions : fallbackQuestions;
@@ -301,10 +302,12 @@ export default function CandidateApp() {
     let currentSubmissionId = submissionId;
     let currentVivaStartedAt = vivaStartedAt;
     let currentVivaQuestions = vivaQuestions;
+    let currentSessionSecret = sessionSecret;
 
     try {
       if (!currentSubmissionId || !currentVivaStartedAt || currentVivaQuestions.length !== 3) {
         const recovered = await ensureSession(true);
+        currentSessionSecret = recovered?.session_secret || currentSessionSecret;
         currentSubmissionId = recovered?.submission_id || currentSubmissionId;
         currentVivaStartedAt = recovered?.viva_started_at || currentVivaStartedAt;
         currentVivaQuestions = Array.isArray(recovered?.viva_questions)
@@ -344,7 +347,7 @@ export default function CandidateApp() {
         answers,
         startedAt: currentVivaStartedAt,
       });
-      const data = await apiRequest("/candidate/viva", payload, sessionSecret, anonToken);
+      const data = await apiRequest("/candidate/viva", payload, currentSessionSecret, anonToken);
       setSubmissionStatus(data?.status || data?.verification_status || "CLEAN");
       setSubmitted(true);
       setVivaDeadlineAt(null);
