@@ -229,11 +229,44 @@ test("demo HTTP adapter calls /demo endpoints and normalizes responses", async (
   const seeded = await api.seed();
   assert.equal(seeded.seeded, true);
 
+  const reset = await api.getShortlist();
+  assert.equal(reset.locked, false);
+  const resetAudit = await api.getAuditLog();
+  assert.equal(resetAudit.entries.length, MOCK_AUDIT_SEED.length);
+  assert.ok(!resetAudit.entries.some((entry) => entry.action === "LOCK_BLIND_SHORTLIST" && entry.source === "local-session"));
+
   const audit = await api.getAuditLog();
   assert.ok(audit.entries.some((entry) => entry.source === "seed"));
   assert.ok(audit.entries.some((entry) => entry.action === "LOCK_BLIND_SHORTLIST" && entry.source === "local-session"));
   assert.ok(audit.entries.some((entry) => entry.action === "IDENTITY_REVEALED" && entry.source === "local-session"));
   assert.ok(audit.entries.some((entry) => entry.action === "DECISION" && entry.decision === "APPROVE"));
+});
+
+test("live HTTP adapter never injects demo replay evidence for synthetic-looking tokens", async () => {
+  const fetchImpl = fakeFetch(({ url }) => {
+    if (url === "http://api.test/reviewer/queue") {
+      return response({
+        items: [
+          {
+            anon_token: "CAND-C87D",
+            score: 48,
+            paste_flag: true,
+            state: "VIVA_FLAGGED",
+          },
+        ],
+      });
+    }
+    return response({ locked: false, candidates: [] });
+  });
+
+  const api = createHttpEmployerApi({ flavor: "live", baseUrl: "http://api.test", fetchImpl });
+  const queue = await api.getReviewerQueue();
+
+  assert.equal(queue.items.length, 1);
+  assert.equal(queue.items[0].checkpointSource, "none");
+  assert.equal(queue.items[0].checkpoints.length, 0);
+  assert.equal(queue.items[0].viva.question, null);
+  assert.ok(!queue.items[0].flagReasons.some((reason) => /238|demo/i.test(reason)));
 });
 
 test("live HTTP adapter handles /employer and /reviewer schemas", async () => {
