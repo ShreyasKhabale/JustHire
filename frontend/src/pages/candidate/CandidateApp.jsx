@@ -186,8 +186,8 @@ export default function CandidateApp() {
     setLang(current => current === "en" ? "hi" : current === "hi" ? "mr" : "en");
   }
 
-  async function ensureSession() {
-    if (sessionSecret) return { session_secret: sessionSecret };
+  async function ensureSession(forceRecovery = false) {
+    if (sessionSecret && !forceRecovery) return { session_secret: sessionSecret };
     const data = await apiRequest("/candidate/session", { anon_token: anonToken });
     if (!data?.session_secret) {
       throw new Error("Assessment session could not be created.");
@@ -304,7 +304,7 @@ export default function CandidateApp() {
 
     try {
       if (!currentSubmissionId || !currentVivaStartedAt || currentVivaQuestions.length !== 3) {
-        const recovered = await ensureSession();
+        const recovered = await ensureSession(true);
         currentSubmissionId = recovered?.submission_id || currentSubmissionId;
         currentVivaStartedAt = recovered?.viva_started_at || currentVivaStartedAt;
         currentVivaQuestions = Array.isArray(recovered?.viva_questions)
