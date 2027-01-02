@@ -338,3 +338,41 @@ export function buildRankShiftRows(candidates) {
     .sort((a, b) => a.resumeRank - b.resumeRank || a.anonToken.localeCompare(b.anonToken));
   return { blindRows, resumeRows };
 }
+
+
+export function trustScoreMeta(candidate) {
+  const task = Math.max(0, Math.min(100, Number(candidate?.score ?? 0)));
+  const viva = candidate?.vivaConfidence === null || candidate?.vivaConfidence === undefined
+    ? (String(candidate?.status || "").toUpperCase() === "CLEAN" ? 90 : 62)
+    : Math.max(0, Math.min(100, Number(candidate.vivaConfidence)));
+  const integrity = candidate?.pasteFlag
+    ? 45
+    : (String(candidate?.status || "").toUpperCase().includes("FLAG") ? 60 : 96);
+  const score = Math.round(task * 0.55 + viva * 0.25 + integrity * 0.20);
+  const label = score >= 90 ? "High confidence" : score >= 75 ? "Strong evidence" : "Needs human review";
+  return {
+    score,
+    label,
+    parts: [
+      { label: "Task skill", score: Math.round(task) },
+      { label: "Viva consistency", score: Math.round(viva) },
+      { label: "Integrity signals", score: Math.round(integrity) },
+    ],
+  };
+}
+
+export function challengePrompt(candidate) {
+  const score = Number(candidate?.score ?? 0);
+  const paste = Boolean(candidate?.pasteFlag);
+  const profile = String(candidate?.profile || "").toLowerCase();
+  if (paste) {
+    return "Your submission contains a paste-burst signal. Walk through the exact change you made, what you checked afterward, and how you know the final result is correct.";
+  }
+  if (profile.includes("excel") || profile.includes("data")) {
+    return "Pick the most important transformation in your submitted data. What edge case could break it, and how would you test that case?";
+  }
+  if (score >= 85) {
+    return "Your task score is strong. Explain one trade-off in your solution and why you chose it over an alternative approach.";
+  }
+  return "Re-open the most important decision in your submission. What evidence would you use to convince a reviewer that your approach is correct?";
+}
