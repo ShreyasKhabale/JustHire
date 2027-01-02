@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./CandidateApp.css";
 import {
   TASK_SECONDS,
@@ -149,6 +149,7 @@ export default function CandidateApp() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [tick, setTick] = useState(() => Date.now());
+  const answerRefs = useRef([]);
 
   const t = copy[lang];
   const preview = previewCsv(csv);
@@ -319,6 +320,11 @@ export default function CandidateApp() {
       return;
     }
 
+    const currentAnswers = currentVivaQuestions.map((_, index) => {
+      const liveValue = answerRefs.current[index]?.value;
+      return typeof liveValue === "string" ? liveValue : (answers[index] || "");
+    });
+
     const currentVivaStartMs = Date.parse(currentVivaStartedAt || "");
     const currentVivaSeconds = Number.isFinite(currentVivaStartMs)
       ? secondsFromDeadline(currentVivaStartMs + VIVA_SECONDS * 1000)
@@ -332,7 +338,7 @@ export default function CandidateApp() {
       setError(t.vivaTime + ": 00");
       return;
     }
-    if (answers.length !== currentVivaQuestions.length || !answers.every(answer => answer.trim())) {
+    if (currentAnswers.length !== currentVivaQuestions.length || !currentAnswers.every(answer => answer.trim())) {
       setError(t.answersRequired);
       return;
     }
@@ -344,7 +350,7 @@ export default function CandidateApp() {
         submissionId: currentSubmissionId,
         lang,
         questions: currentVivaQuestions,
-        answers,
+        answers: currentAnswers,
         startedAt: currentVivaStartedAt,
       });
       const data = await apiRequest("/candidate/viva", payload, currentSessionSecret, anonToken);
@@ -478,7 +484,9 @@ export default function CandidateApp() {
               <label className="jh-question" key={i}>
                 <span>{i + 1}. {question}</span>
                 <textarea
+                  ref={element => { answerRefs.current[i] = element; }}
                   value={answers[i] || ""}
+                  onInput={event => setAnswers(old => old.map((value, index) => index === i ? event.target.value : value))}
                   onChange={event => setAnswers(old => old.map((value, index) => index === i ? event.target.value : value))}
                   placeholder={t.answer}
                   rows="2"
