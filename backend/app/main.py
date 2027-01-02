@@ -4,6 +4,9 @@ import json
 import os
 import secrets
 import sqlite3
+
+from psycopg import connect
+from psycopg.rows import dict_row
 import time
 from datetime import datetime, timezone
 
@@ -18,6 +21,8 @@ from app.ai_anti_cheat.paste_flag import check_paste
 from app.ai_anti_cheat.viva import final_status, make_questions, score_viva
 
 DB_PATH = os.getenv("JUSTHIRE_DB") or ("/tmp/justhire.db" if os.getenv("VERCEL") == "1" else "justhire.db")
+DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL_UNPOOLED = os.getenv("DATABASE_URL_UNPOOLED")
 PII_KEY = os.getenv("PII_KEY_B64")
 if PII_KEY:
     pii_key = base64.urlsafe_b64decode(PII_KEY)
@@ -68,13 +73,128 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def db():
+class PostgresConnection:
+    """Compatibility wrapper for psycopg rows and existing '?' SQL placeholders."""
+
+    def __init__(self, url: str):
+        self._conn = connect(url, row_factory=dict_row)
+
+    def execute(self, query, params=()):
+        return self._conn.execute(query.replace("?", "%s"), params)
+
+    def commit(self):
+        return self._conn.commit()
+
+    def close(self):
+        return self._conn.close()
+
+
+POSTGRES_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS pii_vault (
+        anon_token TEXT PRIMARY KEY,
+        ciphertext BYTEA NOT NULL,
+        nonce BYTEA NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS candidates (
+        anon_token TEXT PRIMARY KEY,
+        session_secret_hash TEXT NOT NULL,
+        started_at DOUBLE PRECISION NOT NULL,
+        deadline DOUBLE PRECISION NOT NULL,
+        resume_rank INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'IN_PROGRESS'
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS submissions (
+        id BIGSERIAL PRIMARY KEY,
+        anon_token TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        paste_flag INTEGER NOT NULL,
+        submitted_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS checkpoints (
+        id BIGSERIAL PRIMARY KEY,
+        anon_token TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        content_hash TEXT NOT NULL,
+        previous_hash TEXT,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS viva_sessions (
+        id BIGSERIAL PRIMARY KEY,
+        anon_token TEXT NOT NULL,
+        question TEXT NOT NULL,
+        answer TEXT,
+        verdict TEXT,
+        started_at DOUBLE PRECISION NOT NULL,
+        ended_at DOUBLE PRECISION
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS audit_logs (
+        id BIGSERIAL PRIMARY KEY,
+        anon_token TEXT,
+        actor TEXT NOT NULL,
+        action TEXT NOT NULL,
+        metadata TEXT,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS reviewer_decisions (
+        id BIGSERIAL PRIMARY KEY,
+        anon_token TEXT NOT NULL,
+        decision TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS system_state (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        shortlist_locked INTEGER NOT NULL DEFAULT 0
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS shortlist (
+        anon_token TEXT PRIMARY KEY,
+        blind_score INTEGER NOT NULL,
+        locked INTEGER NOT NULL DEFAULT 0,
+        reviewer_decision TEXT
+    )
+    """,
+)
+
+
+def db(url: str | None = None):
+    if DATABASE_URL:
+        return PostgresConnection(url or DATABASE_URL)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
+    if DATABASE_URL:
+        conn = db(DATABASE_URL_UNPOOLED or DATABASE_URL)
+        for statement in POSTGRES_SCHEMA:
+            conn.execute(statement)
+        conn.execute(
+            "INSERT INTO system_state(id, shortlist_locked) VALUES(1, 0) "
+            "ON CONFLICT (id) DO NOTHING"
+        )
+        conn.commit()
+        conn.close()
+        return
+
     conn = db()
     conn.executescript(
         """
@@ -154,7 +274,6 @@ def init_db():
     conn.execute("INSERT OR IGNORE INTO system_state(id, shortlist_locked) VALUES(1, 0)")
     conn.commit()
     conn.close()
-
 
 init_db()
 
@@ -402,10 +521,10 @@ def candidate_submit(payload: SubmitRequest, session=Depends(auth_session)):
         (viva_started, session["anon_token"]),
     )
     cursor = conn.execute(
-        "INSERT INTO submissions(anon_token,answer,score,paste_flag,submitted_at) VALUES(?,?,?,?,?)",
+        "INSERT INTO submissions(anon_token,answer,score,paste_flag,submitted_at) VALUES(?,?,?,?,?) RETURNING id",
         (session["anon_token"], raw_answer, score, int(paste_result["flagged"]), now()),
     )
-    submission_id = cursor.lastrowid
+    submission_id = cursor.fetchone()["id"]
 
     for question in question_list:
         conn.execute(
@@ -545,7 +664,8 @@ def employer_shortlist():
 
     for row in rows:
         conn.execute(
-            "INSERT OR REPLACE INTO shortlist(anon_token,blind_score,locked) VALUES(?,?,COALESCE((SELECT locked FROM shortlist WHERE anon_token=?),0))",
+            "INSERT INTO shortlist(anon_token,blind_score,locked) VALUES(?,?,COALESCE((SELECT locked FROM shortlist WHERE anon_token=?),0)) "
+            "ON CONFLICT (anon_token) DO UPDATE SET blind_score=EXCLUDED.blind_score",
             (row["anon_token"], row["blind_score"], row["anon_token"]),
         )
     conn.commit()
