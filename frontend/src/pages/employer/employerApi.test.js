@@ -6,7 +6,7 @@ import {
   createMockEmployerApi,
   getInitialSourceMode,
 } from "./employerApi.js";
-import { DEMO_REPLAY_CHECKPOINTS } from "./mockData.js";
+import { DEMO_REPLAY_CHECKPOINTS, MOCK_AUDIT_SEED } from "./mockData.js";
 
 function response(body, status = 200) {
   return {
