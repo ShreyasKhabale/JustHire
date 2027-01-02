@@ -135,7 +135,7 @@ test("mock API instances are isolated", async () => {
 });
 
 test("source mode defaults safely from env", () => {
-  assert.equal(getInitialSourceMode({}), "mock");
+  assert.equal(getInitialSourceMode({}), "live");
   assert.equal(getInitialSourceMode({ VITE_EMPLOYER_DATA_MODE: "live" }), "live");
   assert.equal(getInitialSourceMode({ VITE_EMPLOYER_DATA_MODE: "nonsense" }), "mock");
   assert.equal(createEmployerApi({ mode: "unknown" }).mode, "mock");
@@ -185,6 +185,7 @@ test("demo HTTP adapter calls /demo endpoints and normalizes responses", async (
       return response({ anon_token: "CAND-C87D", decision: "APPROVE", reason: "ok" });
     }
     if (url === "http://api.test/demo/seed" && method === "POST") {
+      locked = false;
       return response({ seeded: true, candidates: 4 });
     }
     return response({ detail: `Unexpected ${method} ${url}` }, 404);
@@ -309,6 +310,15 @@ test("live HTTP adapter handles /employer and /reviewer schemas", async () => {
       });
       return response({ accepted: true, decision: "APPROVE", reason: body.reason });
     }
+    if (url === "http://api.test/employer/audit") {
+      return response({
+        entries: [
+          { id: 1, actor: "employer", action: "SHORTLIST_LOCKED", created_at: new Date().toISOString(), source: "backend" },
+          { id: 2, actor: "employer", action: "IDENTITY_REVEALED", anon_token: "CAND-77AA", created_at: new Date().toISOString(), source: "backend" },
+          { id: 3, actor: "reviewer", action: "DECISION", anon_token: "CAND-11BB", decision: "APPROVE", reason: "Human reviewer approved after checking evidence.", created_at: new Date().toISOString(), source: "backend" },
+        ],
+      });
+    }
     return response({ detail: `Unexpected ${method} ${url}` }, 404);
   });
 
@@ -352,9 +362,9 @@ test("live HTTP adapter handles /employer and /reviewer schemas", async () => {
   assert.equal(postDecisionQueue.items.length, 0, "decided cases disappear even when the backend still returns them");
 
   const audit = await api.getAuditLog();
-  assert.ok(audit.entries.length >= 3);
-  assert.ok(audit.entries.every((entry) => entry.source === "local-session"));
-  assert.match(audit.note, /no audit-log endpoint/i);
+  assert.equal(audit.entries.length, 3);
+  assert.ok(audit.entries.every((entry) => entry.source === "backend"));
+  assert.ok(audit.entries.some((entry) => entry.action === "DECISION" && entry.decision === "APPROVE"));
   await assert.rejects(() => api.seed(), /only available/i);
 });
 
